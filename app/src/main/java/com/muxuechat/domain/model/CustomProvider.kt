@@ -66,7 +66,8 @@ data class CustomProvider(
      * 该供应商下每个模型的上下文窗口（tokens）。
      *
      * 标准 `GET /models` 只保证返回 `id`，拿不到 context 长度，而 App 不解析任何厂商私有字段，
-     * 所以这里只接受用户逐模型手填。未配置的模型会回退到
+     * 所以这里只接受用户逐模型手填（Google Vertex 已核实的模型另有内置值，见 `VertexModelLimitsCatalog`）。
+     * 既没有手填也没有内置值的模型会回退到
      * [ModelContextCatalog.FALLBACK_CONTEXT_TOKENS] 并在 UI 上警告。
      */
     val modelContextWindows: Map<String, Long> = emptyMap(),
@@ -148,7 +149,7 @@ data class CustomProvider(
 
         const val GOOGLE_DEFAULT_NAME = "Google Vertex"
 
-        /** 新建 Google 供应商时预填的模型（实测可用）；`GET /models` 在 Vertex 上 404，只能手填。 */
+        /** 新建 Google 供应商时预填的模型（实测可用）；完整列表可登录后从 Model Garden 目录刷新。 */
         const val GOOGLE_DEFAULT_MODEL = "google/gemini-4-argon"
 
         /** GCP 项目 ID：6~30 位小写字母、数字、连字符，字母开头，不以连字符结尾。 */

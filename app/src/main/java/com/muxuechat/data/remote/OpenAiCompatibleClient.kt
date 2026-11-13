@@ -310,7 +310,8 @@ class OpenAiCompatibleClient private constructor(
      * 请求不进 [activeCalls]：它与生成无关，"停止生成"不应该把它一起取消。
      */
     suspend fun listModels(apiKey: String, baseUrl: String): List<String> {
-        // 钉死实例的 OkHttp 与校验只覆盖聊天请求；Vertex 本就没有 /models（实测 404），这里直接拒绝。
+        // 钉死实例的 OkHttp 与校验只覆盖聊天请求；Vertex 的 openapi/models 实测 404，
+        // 它的目录改走 VertexPublisherModelsClient，这里直接拒绝。
         check(pinnedHost == null) { "该供应商不支持获取模型列表，请手动填写模型名" }
         return fetchModels(apiKey, baseUrl)
     }

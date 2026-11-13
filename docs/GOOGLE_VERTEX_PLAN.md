@@ -17,8 +17,11 @@
 | G6 | 思考档位只用 `reasoning_effort`（用户自填，留空不发）。**不使用 `thinking_config`**：与 `reasoning_effort` 互斥，且非流式把 `<think>` 混进正文、流式又不返回。因此看不到思考正文。 |
 | G7 | 支持工具调用：Vertex 要求工具轮回放时原样带回 `tool_calls[].extra_content`（含 `thought_signature`），否则 400。新增 `AGENT.md` §2「不透明字段回传」例外：不解析、不修改、不持久化、不记日志，服务端没返回就不发（其他供应商请求字节不变）。工具开关默认关闭。 |
 | G8 | RP 不需要新代码：RP 与普通对话共用同一条 OpenAI 兼容链路，RP 请求本来就不发 `tools`。 |
-| G9 | `GET …/openapi/models` 实测 404：模型只能手填，新建供应商时预填 `google/gemini-4-argon`；设置页的「获取模型列表」置灰并写明原因。 |
+| G9 | ~~`GET …/openapi/models` 实测 404：模型只能手填，「获取模型列表」置灰。~~ 已由 G11 取代（2026-11-14）。新建供应商仍预填 `google/gemini-4-argon`。 |
 | G10 | 新建 Google 供应商时 `temperature` / `top_p` 默认不发送（实测被接受，但是否生效未验证）。 |
+| G11 | （2026-11-14）模型列表改用同一钉死主机的 Model Garden 只读接口 `GET v1beta1/publishers/google/models`（分页、401 强制刷新重试一次、403 后带 `x-goog-user-project` 重试一次；Google 供应商刷新后保留不在目录里的当前选择）。列表**全部列出**，含 TTS、embedding、已下线等聊天调不通的模型（接口没有能力字段，不按名字过滤）。 |
+| G12 | （2026-11-14）该接口不返回 token 上限，所以上下文窗口与单次输出上限来自内置已核实表 `VertexModelLimitsCatalog`：只对 `GOOGLE_OAUTH` 生效、只认完整 ID，用户逐模型覆盖仍优先。收录 11 个 Gemini 3.x / 4.x 聊天模型；2.5 系列（文档写明 2026-10-20 退役）与 Omni 1.2 Flash（视频生成）不收录。 |
+| G13 | （2026-11-14）输出上限只在**发送前收敛**：全局「最大 Token」超过当前模型单次上限时按上限发送，不改设置值。Argon / Carbon 流式 65,536、非流式 32,768；其余收录模型 65,536。上下文预算的输出预留同口径（`ChatSettings.effectiveMaxTokens`）。 |
 
 规则修改已落入 `AGENT.md`：§1、§2（Google Vertex 链路 / 不透明字段回传 / Google Vertex 登录）、§3.2、§3.3、§5.3、§6、§8、§9、§11。
 
@@ -30,6 +33,7 @@
 | remote | `OpenAiCompatibleClient.pinnedTo()` / `pinnedOkHttpClient()`、`OpenAiCompatibleUnauthorizedException`、`OpenAiCompatibleToolCallDto.extraContent`、`OpenAiCompatibleToolCallAccumulator` | 钉死主机；401 带类型；错误体兼容单元素数组；`extra_content` 透传 |
 | repository | `ProviderCredential.GoogleBearer`、`GoogleAccessTokenSource`、`GoogleAuthRequiredException`、`ProviderRequestFreezer`、`ChatTransportRouter`、`GoogleAuthRepository`、`PlayServicesGoogleAuthorizer`、`ChatRepositoryImpl` | 401 后 `forceRefresh` 重试一次；已吐过内容则不重试 |
 | presentation | `GoogleAuthViewModel`、`GoogleAuthSections`、`ProviderSections`、`SettingsScreen`、`AppNavigator`、`ChatViewModel.addGoogleProvider` | 同意页只在 `MuxueChatApp` 拉起一次 |
+| 模型列表与上限（G11–G13） | `VertexPublisherModelsClient`、`GoogleVertexModelCatalog`、`SettingsRepositoryImpl.refreshGoogleProviderModels`、`VertexModelLimitsCatalog`、`ChatSettings.effectiveMaxTokens`、`ModelContextCatalog.builtInContextWindow`、`OpenAiCompatibleRequestFactory` | 设置页与聊天页的刷新入口共用；`ContextSections` 显示内置窗口；`GenerationSections` 在收敛时提示 |
 
 ## 3. 你需要在 GCP 控制台做的事（清单）
 
@@ -55,6 +59,7 @@
 | 认证模块、路由、透传、设置页 | 代码完成 |
 | JVM 测试 | 完成：`:app:testDebugUnitTest` 573 项 0 失败（新增 26 项：夹具 9、路由 6、认证仓库 11，另扩充冻结 / 归一化 / DataStore 用例）；`:app:assembleDebug`、`:app:compileDebugAndroidTestKotlin` 成功（2026-10-14） |
 | 真机验收 | **未执行**（阻塞于第 3 节） |
+| 模型列表与已核实上限（G11–G13，2026-11-14） | 代码完成；`:app:testDebugUnitTest` 642 项 0 失败（新增 21 项）、`:app:assembleDebug` 成功；真机未验收，见第 5 节 H |
 
 ## 5. 真机验收清单
 
@@ -90,6 +95,12 @@
 17. 在 Google 账号的「第三方访问权限」页，应看不到本 App 的授权（撤销是尽力而为，失败时 App 会提示）。
 18. 删除 Vertex 供应商：对话框应写明「不会退出 Google 登录」，且不改变登录状态。
 
+**H. 模型列表与自动参数（G11–G13）**
+21. 登录后在设置页或聊天页模型面板点刷新：应得到约 35 个 `google/…` 模型（含 TTS 等不能聊天的），当前选中的 Argon 保持不变。
+22. 若刷新仍提示 403：记录文案。App 先不带 `x-goog-user-project` 请求，403 后带上项目 ID 重试一次（gcloud 用户凭据实测必须带它）；Logcat 里 `Vertex model list HTTP 403` 出现一次说明兜底生效，出现两次说明权限问题。
+23. 「上下文管理 → 逐模型窗口」：Argon 显示「未填写：使用 App 内置的 1,048,576 tokens」；手填覆盖值后以覆盖值为准。
+24. 「最大 Token」设为 65536 并关闭流式：设置页应提示「当前模型非流式单次最多输出 32768」，聊天页上下文面板的输出预留为 32,768。
+
 **G. 隔离**
 19. 切回 DeepSeek / 其他 OpenAI 兼容供应商 / xAI，聊天行为与之前一致。
 20. 日志（Logcat 筛选 `muxueChat`）里不应出现 access token、Authorization、`thought_signature`。
@@ -98,6 +109,7 @@
 
 - 看不到思考正文（见 G6）。
 - 429 的错误体、真实过期 token 的 401 错误体、流式 + 工具调用的完整往返均未验证（见 `GOOGLE_VERTEX_WIRE_FORMAT.md` §7）。
-- 聊天页模型选择面板里的「刷新」对 Vertex 会提示不支持，而不是置灰；设置页内已置灰并写明原因。
+- 模型目录里有聊天调不通的模型（TTS、embedding、已下线的 1.5 等），选中后发送会得到 400 / 404（G11，按用户选择全部列出）。
+- 目录接口默认不发 `x-goog-user-project`，403 时带上项目 ID 重试一次；真机上是否需要这一步未验证（见第 5 节 H.22）。
 - 授权过期周期（测试模式）与 Play 服务可用性取决于你的手机与项目配置，需真机确认。
 - `play-services-auth` 会增加 APK 体积；仅用于本功能（`AGENT.md` §8）。

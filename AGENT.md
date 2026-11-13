@@ -35,7 +35,10 @@ App 只承认两类协议，且这两类是**协议边界**而不是服务清单
 - 传输层允许存在多个**实现**，但必须藏在 OpenAI 兼容协议的同一个接口之后，对上层不可见。**唯一例外是 xAI 订阅链路**（用户 2026-09-22 批准）：它在钉死地址上说 Responses 协议，因此以适配器形态实现该接口，负责把 OpenAI 兼容请求翻译过去、再把响应翻译回来。判定依据只能是供应商的认证类型（`ProviderAuthKind.XAI_OAUTH`），不得按名称或地址字符串匹配。
 - 该例外不得扩大：除 xAI 订阅链路外，不允许为任何厂商新增传输实现；用户填写地址的自定义供应商一律只走标准 OpenAI 兼容传输。
 - **Google Vertex 链路**（用户 2026-10-14 批准）说的就是标准 OpenAI 兼容协议（`POST {base}/chat/completions`），**不新增传输实现、不构成适配层**；它只是 `OpenAiCompatibleClient` 的第二个**钉死主机的实例**（强制 https、主机固定 `aiplatform.googleapis.com`、禁止任何重定向）。路由判定依据只能是供应商的认证类型（`ProviderAuthKind.GOOGLE_OAUTH`）与凭据类型，不得按名称或地址字符串匹配。区域固定 `global`，项目 ID 由用户填写。
-- 上游是谁（OpenAI、任意中转）与 App 无关：除上述 xAI 例外与下一条的不透明回传外，App 的边界只到 OpenAI 兼容协议本身，不直接适配任何厂商的私有协议、私有字段或 SDK。
+  - **模型列表与已核实上限**（用户 2026-11-14 批准）：`openapi/models` 实测 404，模型列表改用同一钉死主机上的 Model Garden 只读接口 `GET https://aiplatform.googleapis.com/v1beta1/publishers/google/models`（`VertexPublisherModelsClient`，地址只由常量拼出、禁止重定向、401 后强制刷新 token 重试一次；默认不发 `x-goog-user-project`，仅在 403 后带上已校验的项目 ID 重试一次）。它只用于填充模型列表，不是聊天传输；名字 `publishers/google/models/<id>` 映射为 `google/<id>`，列表原样保留（含 TTS、embedding 等聊天调不通的模型，接口不给能力字段，不按名字过滤）。
+  - 该接口不返回任何 token 上限，因此 Vertex 的上下文窗口与单次输出上限来自内置的已核实表 `VertexModelLimitsCatalog`：只对 `ProviderAuthKind.GOOGLE_OAUTH` 供应商生效，只认完整模型 ID（`google/<id>` 或 `<id>`），每项按官方模型页逐页核对原文并注明日期与来源，新模型发布后补表。解析顺序仍是「用户逐模型覆盖 → 内置（含本表）→ 32K 回退」。
+  - 单次输出上限（流式 / 非流式可不同）只在请求时收敛：全局「最大 Token」超过当前模型上限时按上限发送，不改用户设置；请求体与上下文预算的输出预留必须同取 `ChatSettings.effectiveMaxTokens()`，设置页在收敛时写明。
+- 上游是谁（OpenAI、任意中转）与 App 无关：除上述 xAI 例外、Google Vertex 的 Model Garden 模型目录（只读，仅填充模型列表）与下一条的不透明回传外，App 的边界只到 OpenAI 兼容协议本身，不直接适配任何厂商的私有协议、私有字段或 SDK。
 - **不透明字段回传（工具调用）**（用户 2026-10-14 批准）：OpenAI 兼容响应里，工具调用对象若带有 `extra_content`，App 必须在**同一次请求链**的后续工具轮里，把它**原样、不解析、不修改**地放回对应 assistant `tool_calls[]` 项中。仅在服务端实际返回该字段时才回传，没有则不发，因此其他供应商的请求字节不变。该字段不进入 Room、DataStore、日志、错误提示或 UI，不跨请求链保留；App 不读取其内容，也不据此写供应商特判。这是「不适配厂商私有字段」的唯一例外，依据是 Vertex 缺少该字段时对工具轮回放返回 400（2026-10-14 实测）。
 - 自定义供应商下不发送 DeepSeek 的 `thinking` 对象或 RP Marker；只有全局“设定生成工具”开关和当前供应商的“启用标准工具调用”开关都开启时，才在非 RP 正文请求中发送标准 OpenAI `tools` / `tool_choice` 并处理 `tool_calls`。不得按具体厂商写特判。
 - 自定义供应商的思考等级走 OpenAI 系的顶层 `reasoning_effort` 字段，取值由用户自行填写，App 不做枚举校验（各家档位不统一）。留空时**必须完全不发送该字段**——不支持思考的模型收到未知字段可能直接 400。
@@ -109,7 +112,7 @@ OpenAI 兼容链路已完成以下代码能力，但不等同于 App 代为部�
 - 每个供应商一个独立 Keystore alias 保存 API Key，不明文展示、不跨供应商复用。
 - OpenAI 兼容的普通/流式聊天、停止生成、重新生成及协议级错误提示。
 - RP 正文、状态块、本地元数据补写与上下文压缩的同 Provider 路由（唯一例外：RP 辅助请求可由用户改为固定走 DeepSeek，见上文「RP 辅助请求的供应商」）。
-- 模型列表通过 `GET {base}/models` 拉取并缓存，失败时回退用户手填。
+- 模型列表通过 `GET {base}/models` 拉取并缓存，失败时回退用户手填（Google Vertex 改走 Model Garden 目录，见 §2）。
 - 自定义供应商下不发送 DeepSeek thinking/reasoning 或 RP Marker；支持按供应商显式启用的标准 OpenAI 工具调用（仅非 RP 正文请求）。旧供应商默认关闭该能力，避免向只支持普通聊天的反代发送未知字段。
 
 其历史拆分与后续验收事项维护在 `docs/ROADMAP.md`，本轮一般化改造的设计维护在 `docs/CUSTOM_PROVIDER_PLAN.md`。
@@ -215,7 +218,7 @@ com.muxuechat
   写请求体时边读文件边 base64 编码，长度精确计算；请求层只做映射，不二次裁剪或替换图片。含图请求单独放宽读超时
   （同源 `OkHttpClient` 的 `newBuilder()`，共享连接池，不影响纯文本请求）。
 - 对自定义 OpenAI 兼容供应商，上游服务的 OAuth、令牌刷新、部署和运维均由该服务自身负责，App 不参与。
-- `GET {base}/models` 只用于填充模型选择列表；服务不支持时必须优雅降级到手填，不能阻断聊天。
+- `GET {base}/models` 只用于填充模型选择列表；服务不支持时必须优雅降级到手填，不能阻断聊天。Google Vertex 的目录由 `VertexPublisherModelsClient` 拉取（§2），同样只填充列表、失败不影响聊天。
 - 思考内容的响应字段名不统一：`reasoning_content`（DeepSeek/Qwen/GLM 等）与 `reasoning`（OpenRouter）都要解析，取先出现的非空值。这是字段别名，不是厂商特判。
 - DeepSeek Base URL 默认：
 
@@ -288,7 +291,8 @@ DeepSeek 官方文档明确：**`thinking` 的缺省值是 `enabled`**（默认 
 - 估算走 `HeuristicTokenEstimator`，不引入任何 tokenizer 依赖；结果在 UI 上必须标注为「预计」，
   只有响应返回的 `usage` 才能称为真实用量。
 - 模型窗口的解析顺序固定为「用户逐模型覆盖 → 内置常量 → 32K 回退」，回退值必须在 UI 上明确警告，
-  不得伪装成供应商的真实能力。也不得按模型名猜测自定义供应商的窗口。
+  不得伪装成供应商的真实能力。也不得按模型名猜测自定义供应商的窗口；唯一例外是按认证类型认出的
+  Google Vertex 供应商查已核实表 `VertexModelLimitsCatalog`（完整模型 ID 精确匹配，见 §2「Google Vertex 链路」）。
 
 ### 3.4 data.repository 层
 
@@ -489,7 +493,7 @@ Windows 下优先使用：
 - 其他设置实时保存。
 - 必须提示”设置会在下一次发送消息时生效”。
 - 设置页不提供 Token 导入或第三方 CLI 身份复用入口。允许的登录入口只有两个：xAI 订阅登录（入口旁必须显示账号风险提示）与 Google Vertex 登录（入口旁必须显示「按你自己的 GCP 项目计费、账号需有 Vertex AI 权限」的提示）；登出必须二次确认（与「清除 Key」一致）。
-- Google Vertex 供应商没有 API Key，其登录是全局的：删除该供应商只删除它的配置，**不退出登录**；退出登录是「Google Vertex 登录」分组的独立操作，二次确认同样适用。该供应商不支持 `GET /models`（实测 404），「获取模型列表」必须置灰并写明原因。
+- Google Vertex 供应商没有 API Key，其登录是全局的：删除该供应商只删除它的配置，**不退出登录**；退出登录是「Google Vertex 登录」分组的独立操作，二次确认同样适用。该供应商的「获取模型列表」走 Model Garden 接口（需先登录，见 §2「Google Vertex 链路」），设置页须说明列表里也有不能聊天的模型。
 - 供应商地址为 http 时，设置页必须显示明文风险提示。
 - 供应商的增删改在设置页完成；删除供应商必须二次确认，并同时清除其 Keystore 条目。xAI 订阅供应商没有 API Key，其登录是全局的：删除该供应商只删除它的模型列表与上下文窗口配置，**不退出登录**；退出登录是「xAI 订阅登录」分组的独立操作，二次确认同样适用。删除对话框必须写明这一点。
 - thinking mode、reasoning effort 及其采样参数提示仅适用于 DeepSeek；自定义供应商下不得误导性展示为可生效的 DeepSeek 专属配置。
@@ -503,7 +507,7 @@ Windows 下优先使用：
 
 - 顶栏第一行是会话标题与操作，第二行是可点的「供应商 · 模型」选择器，长模型名只在第二行内省略。
 - 面板按供应商分组，用 `LazyColumn` + 搜索列出该供应商已知的可用模型；选中即同时切换供应商与模型。
-- 模型列表可在面板内触发刷新（`GET {base}/models`）；拉取失败只提示，不清空已缓存的列表。
+- 模型列表可在面板内触发刷新（`GET {base}/models`；Google Vertex 为 Model Garden 目录）；拉取失败只提示，不清空已缓存的列表。
 - 面板保持精简：组名旁只有刷新图标，模型行单行显示（长 ID 省略中间），选中项用底色加对勾；行内只显示需要注意的标注，中性说明留在设置页。
 - 思考档位在输入栏工具行的「思考」按钮里选，不必进设置页：DeepSeek 为「关闭 / 低 / 高 / 最高」（对应 thinking 开关与 `reasoning_effort`）；自定义供应商为「默认（不发送）」加档位，并可「自定义…」手填。输入框为两行：上面整宽写字，下面是附件、思考与发送。
 - 刷新在 ViewModel 中全局串行：任一列表刷新期间，所有刷新入口都要禁用并写明原因，不能点了没反应。
@@ -536,7 +540,7 @@ Windows 下优先使用：
 - 禁止输出或记录 API Key。
 - 禁止把 API Key 明文保存到 Room/DataStore。
 - 禁止擅自降级 Android SDK。
-- 禁止把 OpenAI 兼容链路扩展成通用多 Provider 框架，或为某个具体厂商新增私有协议适配。**唯一例外是 §2 / §3.3 所述 xAI 订阅链路的 Responses 传输适配器**：它藏在 OpenAI 兼容传输接口之后，对上层不可见，且不得扩大到其它厂商。
+- 禁止把 OpenAI 兼容链路扩展成通用多 Provider 框架，或为某个具体厂商新增私有协议适配。**唯一例外是 §2 / §3.3 所述 xAI 订阅链路的 Responses 传输适配器**：它藏在 OpenAI 兼容传输接口之后，对上层不可见，且不得扩大到其它厂商。Google Vertex 的 Model Garden 模型目录（§2）是只读的列表拉取，不是传输适配，不构成第二个例外，也不得借此为其他厂商开口。
 - 禁止在 App 内实现或复用任何 OAuth、浏览器 Cookie、第三方 CLI client ID、access token、refresh token 或登录身份。例外只有 §2 所述 xAI 订阅登录与 Google Vertex 登录；这些例外内仍禁止读取第三方 CLI 本地凭据文件、保存浏览器 Cookie、将 OAuth token 发往非钉死主机，Google 例外内还禁止保存任何 token。
 - 禁止在未经用户确认的情况下改动明文 HTTP 策略（收紧或进一步放开都算）。
 - 禁止把任一供应商的 API Key 写入 DataStore、Room 或供应商列表 JSON。

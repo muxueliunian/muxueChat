@@ -31,6 +31,8 @@ import com.muxuechat.data.remote.XaiResponsesTransport
 import com.muxuechat.data.repository.GoogleAuthRepository
 import com.muxuechat.data.repository.XaiAuthRepository
 import com.muxuechat.data.repository.XaiModelCatalog
+import com.muxuechat.data.repository.GoogleVertexModelCatalog
+import com.muxuechat.data.remote.VertexPublisherModelsClient
 import com.muxuechat.domain.model.ChatMessage
 import com.muxuechat.domain.model.ChatProviderId
 import com.muxuechat.domain.model.ChatRole
@@ -1770,6 +1772,8 @@ class ChatViewModel(
                 }.getOrNull().orEmpty()
                 val xaiResponsesTransport = XaiResponsesTransport(clientVersion = appVersion)
                 val xaiAccessTokens = XaiAuthRepository.getInstance(application)
+                // 与设置页的 GoogleAuthViewModel 共用同一个单例：登录状态只有一份。
+                val googleAccessTokens = GoogleAuthRepository.getInstance(application)
                 // 聊天图片只放在 App 私有目录（不参与云备份与设备迁移）；附件锁是进程级的。
                 val imageStore = ChatImageStore(application.filesDir)
                 val settingsRepository = SettingsRepositoryImpl(
@@ -1780,6 +1784,7 @@ class ChatViewModel(
                     deepSeekApiClient = deepSeekApiClient,
                     legacyCliProxyApiKeyStore = EncryptedCliProxyApiKeyStore(application),
                     xaiModelCatalog = XaiModelCatalog(xaiResponsesTransport, xaiAccessTokens),
+                    googleModelCatalog = GoogleVertexModelCatalog(VertexPublisherModelsClient(), googleAccessTokens),
                 )
                 val chatRepository = ChatRepositoryImpl(
                     chatDao = database.chatDao(),
@@ -1789,8 +1794,7 @@ class ChatViewModel(
                     xaiResponsesTransport = xaiResponsesTransport,
                     // 必须与设置页的 XaiAuthViewModel 共用同一个单例：刷新的串行化依赖同一把锁。
                     xaiAccessTokens = xaiAccessTokens,
-                    // 与设置页的 GoogleAuthViewModel 共用同一个单例：登录状态只有一份。
-                    googleAccessTokens = GoogleAuthRepository.getInstance(application),
+                    googleAccessTokens = googleAccessTokens,
                     imageStore = imageStore,
                 )
                 val rpRepository = RpRepositoryImpl(database = database)

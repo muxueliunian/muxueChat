@@ -2,7 +2,9 @@ package com.muxuechat.domain.context
 
 import com.muxuechat.domain.model.ChatProviderId
 import com.muxuechat.domain.model.ChatSettings
+import com.muxuechat.domain.model.CustomProvider
 import com.muxuechat.domain.model.DeepSeekModels
+import com.muxuechat.domain.model.VertexModelLimitsCatalog
 
 /** 当前模型的上下文容量是从哪来的。UI 据此决定是否要提示用户去配置。 */
 enum class ContextCapacitySource {
@@ -41,7 +43,12 @@ data class ModelContextSpec(
      * 首 token 有多慢」。这个上限就是为此存在的，默认关闭。
      */
     val costCapTokens: Long?,
+    /** 用户设置的「最大 Token」；大于 [maxOutputTokens] 说明已按模型单次上限收敛。 */
+    val configuredMaxOutputTokens: Long = maxOutputTokens,
 ) {
+    val isOutputClampedByModel: Boolean
+        get() = maxOutputTokens < configuredMaxOutputTokens
+
     /**
      * 客户端统一留出的安全窗口。
      *
@@ -122,19 +129,28 @@ object ModelContextCatalog {
     fun parseCostCapOrNull(input: String): Long? =
         input.trim().toLongOrNull()?.takeIf { it in MIN_COST_CAP_TOKENS..MAX_COST_CAP_TOKENS }
 
-    /** 该模型是否有内置窗口。目前只覆盖 DeepSeek 三个已知官方 ID。 */
-    fun builtInContextWindow(providerId: ChatProviderId, modelId: String): Long? =
+    /**
+     * 该模型是否有内置窗口：DeepSeek 的已知官方 ID，以及 Google Vertex 供应商下
+     * [VertexModelLimitsCatalog] 收录的完整模型 ID。
+     */
+    fun builtInContextWindow(
+        providerId: ChatProviderId,
+        modelId: String,
+        customProvider: CustomProvider? = null,
+    ): Long? =
         when (providerId) {
             ChatProviderId.DEEPSEEK -> DeepSeekModels.knownContextWindowTokens(modelId)
 
-            // 自定义供应商背后是谁与 App 无关，不做任何按名字的猜测。
-            ChatProviderId.CUSTOM_OPENAI -> null
+            // 自定义供应商背后是谁与 App 无关，不按名字猜；只有按认证类型认出的 Google Vertex
+            // 才查官方文档核实过的表。
+            ChatProviderId.CUSTOM_OPENAI ->
+                VertexModelLimitsCatalog.limitsFor(customProvider, modelId)?.contextWindowTokens
         }
 
     fun resolve(settings: ChatSettings): ModelContextSpec {
         val modelId = settings.activeModel
         val userConfigured = settings.contextWindowOverrideFor(modelId)
-        val builtIn = builtInContextWindow(settings.provider, modelId)
+        val builtIn = builtInContextWindow(settings.provider, modelId, settings.activeCustomProvider)
 
         val (window, source) = when {
             userConfigured != null -> userConfigured to ContextCapacitySource.USER_CONFIGURED
@@ -148,8 +164,10 @@ object ModelContextCatalog {
             modelId = modelId,
             contextWindowTokens = window,
             source = source,
-            maxOutputTokens = settings.maxTokens.toLong(),
+            // 与请求体同一口径：超过模型单次上限的部分不会被请求，也就不该占输入预算。
+            maxOutputTokens = settings.effectiveMaxTokens(modelId, settings.streamEnabled).toLong(),
             costCapTokens = settings.effectiveContextCostCapTokens,
+            configuredMaxOutputTokens = settings.maxTokens.toLong(),
         )
     }
 

@@ -203,6 +203,21 @@ data class ChatSettings(
         }
     }
 
+    /** 当前供应商下某个模型已核实的官方 token 上限；目前只有 Google Vertex 收录的模型才有。 */
+    fun tokenLimitsFor(modelId: String): ModelTokenLimits? = when (provider) {
+        ChatProviderId.DEEPSEEK -> null
+        ChatProviderId.CUSTOM_OPENAI -> VertexModelLimitsCatalog.limitsFor(activeCustomProvider, modelId)
+    }
+
+    /**
+     * 本次请求实际发送的输出上限。
+     *
+     * 预算超过该模型单次请求的官方上限时按上限发送；用户的设置值本身不改。
+     * 请求构造与上下文预算都必须走这里，否则两边的输出预留会不一致。
+     */
+    fun effectiveMaxTokens(modelId: String, stream: Boolean, budget: Int = maxTokens): Int =
+        tokenLimitsFor(modelId)?.let { minOf(budget, it.maxOutputTokens(stream)) } ?: budget
+
     /**
      * temperature / top_p 是否会被 DeepSeek 实际采纳。
      * 思考模式开启时官方文档明确说明这些参数不生效（不报错，但被忽略）。

@@ -210,6 +210,14 @@ private fun CapacitySection(plan: ContextWindowPlan, onOpenSettings: () -> Unit)
             value = "${formatCompactTokens(spec.effectiveContextTokens)} tokens",
         )
         BreakdownRow("输出预留", "${formatExactTokens(spec.maxOutputTokens)} tokens")
+        if (spec.isOutputClampedByModel) {
+            Text(
+                text = "「最大 Token」设为 ${formatExactTokens(spec.configuredMaxOutputTokens)}，" +
+                    "超过当前模型单次上限，按 ${formatExactTokens(spec.maxOutputTokens)} 发送。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         BreakdownRow("可用输入预算", "${formatExactTokens(plan.inputBudgetTokens)} tokens")
         if (spec.isCostCapped) {
             Text(

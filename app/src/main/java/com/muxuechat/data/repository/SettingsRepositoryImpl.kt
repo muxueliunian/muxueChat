@@ -10,6 +10,7 @@ import com.muxuechat.domain.model.ChatProviderId
 import com.muxuechat.domain.model.ChatSettings
 import com.muxuechat.domain.model.CustomProvider
 import com.muxuechat.domain.model.DisplaySettings
+import com.muxuechat.domain.model.ProviderAuthKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -29,6 +30,8 @@ class SettingsRepositoryImpl(
     private val legacyCliProxyApiKeyStore: LegacyCliProxyCredentialStore,
     /** 只用于拉取 xAI 订阅供应商的模型列表（`models-v2`）；为 null 时该功能不可用。 */
     private val xaiModelCatalog: XaiModelCatalogSource? = null,
+    /** 只用于拉取 Google Vertex 供应商的模型列表（Model Garden）；为 null 时该功能不可用。 */
+    private val googleModelCatalog: GoogleVertexModelCatalogSource? = null,
 ) : SettingsRepository {
     private val settingsMutationMutex = Mutex()
     private val deepSeekKeyMutex = Mutex()
@@ -202,7 +205,11 @@ class SettingsRepositoryImpl(
     }
 
     override suspend fun refreshProviderModels(providerId: String): List<String> {
-        if (isXaiProvider(providerId)) return refreshXaiProviderModels(providerId)
+        when (providerAuthKind(providerId)) {
+            ProviderAuthKind.XAI_OAUTH -> return refreshXaiProviderModels(providerId)
+            ProviderAuthKind.GOOGLE_OAUTH -> return refreshGoogleProviderModels(providerId)
+            ProviderAuthKind.API_KEY -> Unit
+        }
         val request = freezeProviderModelsRequest(providerId)
 
         val models = openAiCompatibleClient.listModels(
@@ -219,10 +226,32 @@ class SettingsRepositoryImpl(
         return models
     }
 
-    private suspend fun isXaiProvider(providerId: String): Boolean = settingsMutationMutex.withLock {
+    private suspend fun providerAuthKind(providerId: String): ProviderAuthKind = settingsMutationMutex.withLock {
         val provider = settings.first().customProviders.firstOrNull { it.id == providerId }
             ?: error("供应商不存在，请重新添加")
-        provider.usesXaiOAuth
+        provider.authKind
+    }
+
+    /**
+     * Google Vertex 的目录是全局目录（项目 ID 只在 403 兜底时作配额项目），登录也是全局的；
+     * 写回时只需确认该供应商仍存在、仍是 Google Vertex。token 由目录来源在设置锁外获取。
+     *
+     * 与其他供应商不同，当前选择不在目录里时**保留原选择**：目录按字母序排在最前的是已下线的
+     * 旧模型（实测 404），退回首项会把一个可用的手填模型悄悄换成用不了的。
+     */
+    private suspend fun refreshGoogleProviderModels(providerId: String): List<String> {
+        val catalog = googleModelCatalog ?: error("当前版本无法获取 Google Vertex 模型列表，请手动填写模型名")
+        val projectId = settingsMutationMutex.withLock {
+            settings.first().customProviders.firstOrNull { it.id == providerId }?.googleProjectId.orEmpty()
+        }
+        val models = catalog.listModels(projectId)
+        settingsMutationMutex.withLock {
+            val latest = settings.first().customProviders.firstOrNull { it.id == providerId }
+                ?: error("供应商已被删除，已忽略本次模型列表")
+            require(latest.usesGoogleOAuth) { "供应商类型已变化，请重新获取模型列表" }
+            writeProviderModels(providerId, models, System.currentTimeMillis(), keepUnlistedSelection = true)
+        }
+        return models
     }
 
     /**
@@ -264,8 +293,8 @@ class SettingsRepositoryImpl(
                 ?: error("供应商不存在，请重新添加")
             // xAI 订阅走 refreshXaiProviderModels；这里是 API Key 通道，绝不能拿 Key 去请求 models-v2。
             check(!provider.usesXaiOAuth) { "xAI 模型列表不走 API Key 通道" }
-            // Vertex 的 openapi 端点没有 /models（实测 404），也没有 API Key：只能手填模型名。
-            check(!provider.usesGoogleOAuth) { "Google Vertex 不支持获取模型列表，请手动填写模型名" }
+            // Google Vertex 走 refreshGoogleProviderModels（Model Garden + 登录 token），绝不走 API Key 通道。
+            check(!provider.usesGoogleOAuth) { "Google Vertex 模型列表不走 API Key 通道" }
             require(provider.baseUrl.isNotBlank()) { "请先填写该供应商的 Base URL" }
             val apiKey = withContext(Dispatchers.IO) {
                 providerKeyStore.getApiKey(providerId)?.takeIf { it.isNotBlank() }
@@ -297,7 +326,12 @@ class SettingsRepositoryImpl(
     }
 
     /** 调用方必须持有 [settingsMutationMutex] 并已完成各自的一致性校验。 */
-    private suspend fun writeProviderModels(providerId: String, models: List<String>, updatedAtMillis: Long) {
+    private suspend fun writeProviderModels(
+        providerId: String,
+        models: List<String>,
+        updatedAtMillis: Long,
+        keepUnlistedSelection: Boolean = false,
+    ) {
         settingsDataStore.updateSettings { current ->
             current.copy(
                 customProviders = current.customProviders.map { provider ->
@@ -308,7 +342,7 @@ class SettingsRepositoryImpl(
                             models = models,
                             // 原选中模型仍在新列表里就保留，否则退回列表首项，避免指向一个已下线的模型。
                             selectedModel = provider.selectedModel
-                                .takeIf { it.isNotBlank() && models.contains(it) }
+                                .takeIf { it.isNotBlank() && (keepUnlistedSelection || models.contains(it)) }
                                 ?: models.firstOrNull().orEmpty(),
                             modelsUpdatedAtMillis = updatedAtMillis,
                         )

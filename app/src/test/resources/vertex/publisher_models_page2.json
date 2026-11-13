@@ -1,0 +1,114 @@
+{
+  "publisherModels": [
+    {
+      "name": "publishers/google/models/gemini-3.5-flash-lite",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-3.5-flash-lite@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-3.6-flash",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-3.6-flash@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-3.5-live-translate-preview",
+      "versionId": "default",
+      "launchStage": "PUBLIC_PREVIEW",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-3.5-live-translate-preview@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-omni-1.1-flash-preview",
+      "versionId": "default",
+      "supportedActions": {
+        "openGenerationAiStudio": {
+          "references": {
+            "global": {
+              "uri": "https://console.cloud.google.com/agent-platform/studio/multimodal?model=gemini-omni-1.1-flash-preview"
+            }
+          },
+          "title": "Open Agent Studio"
+        }
+      },
+      "launchStage": "PUBLIC_PREVIEW",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-omni-1.1-flash-preview@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-3.7-flash",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-3.7-flash@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-3.8-flash",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-3.8-flash@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-nano-banana-2.1",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-nano-banana-2.1@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-3.8-flash-tts",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-3.8-flash-tts@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-3.8-flash-lite-tts",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-3.8-flash-lite-tts@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-3.5-transcribe",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-3.5-transcribe@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-3.5-transcribe-live",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-3.5-transcribe-live@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-4-argon",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-4-argon@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-omni-1.2-flash",
+      "versionId": "default",
+      "supportedActions": {
+        "openGenerationAiStudio": {
+          "references": {
+            "global": {
+              "uri": "https://console.cloud.google.com/agent-platform/studio/multimodal?model=gemini-omni-1.2-flash"
+            }
+          },
+          "title": "Open Agent Studio"
+        }
+      },
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-omni-1.2-flash@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-4-carbon",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-4-carbon@default"
+    },
+    {
+      "name": "publishers/google/models/gemini-4-hydrogen",
+      "versionId": "default",
+      "launchStage": "GA",
+      "publisherModelTemplate": "projects/{project}/locations/{location}/publishers/google/models/gemini-4-hydrogen@default"
+    }
+  ]
+}

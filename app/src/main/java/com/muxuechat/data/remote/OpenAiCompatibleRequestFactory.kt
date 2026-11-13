@@ -42,14 +42,17 @@ object OpenAiCompatibleRequestFactory {
         val useCompletionTokens = activeProvider?.usesXaiOAuth != true &&
             activeProvider?.outputTokenField == OpenAiOutputTokenField.MAX_COMPLETION_TOKENS
         require(resolvedModel.isNotBlank()) { "请配置供应商模型名" }
+        val stream = streamOverride ?: (purpose == Purpose.CHAT && normalized.streamEnabled)
+        // 已核实上限的模型（目前只有 Google Vertex 收录的）超限时按单次上限发送。
+        val outputTokens = normalized.effectiveMaxTokens(resolvedModel, stream, purpose.maxTokens(normalized))
 
         return OpenAiCompatibleChatRequest(
             model = resolvedModel,
             messages = messages,
             // stream 不带默认值，false 也必须被实际编码。
-            stream = streamOverride ?: (purpose == Purpose.CHAT && normalized.streamEnabled),
-            maxTokens = purpose.maxTokens(normalized).takeUnless { useCompletionTokens },
-            maxCompletionTokens = purpose.maxTokens(normalized).takeIf { useCompletionTokens },
+            stream = stream,
+            maxTokens = outputTokens.takeUnless { useCompletionTokens },
+            maxCompletionTokens = outputTokens.takeIf { useCompletionTokens },
             temperature = purpose.temperature(normalized).takeIf {
                 activeProvider?.sendTemperature != false && activeProvider?.usesXaiOAuth != true
             },
@@ -61,7 +64,7 @@ object OpenAiCompatibleRequestFactory {
             tools = purpose.tools(tools),
             toolChoice = purpose.toolChoice(tools, toolChoice),
             streamOptions = streamOptions(
-                stream = streamOverride ?: (purpose == Purpose.CHAT && normalized.streamEnabled),
+                stream = stream,
                 includeStreamUsage = includeStreamUsage,
             ),
         )

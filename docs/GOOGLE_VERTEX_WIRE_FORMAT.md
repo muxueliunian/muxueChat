@@ -18,6 +18,7 @@
 | 非流式工具调用（单个与并行） | 4 | `nonstream_toolcall.json`、`nonstream_toolcall_parallel.json` |
 | thought_signature 回放 | 5 | `error_400_missing_signature.json` |
 | 错误体结构 | 6 | `error_401_array.json`、`error_404_model.json` |
+| Model Garden 模型目录（2026-11-14） | 1.3 | `publisher_models_page1.json`、`publisher_models_page2.json`、`publisher_models_error_401.json` |
 
 ## 1. 端点与请求头
 
@@ -35,6 +36,20 @@ POST https://aiplatform.googleapis.com/v1/projects/{PROJECT_ID}/locations/global
 ### 1.2 模型列表（实测）
 
 `GET .../endpoints/openapi/models` 返回 404，响应体为 HTML 页面（见 `models_404.html`）。该路径不可用于查询模型列表。
+
+### 1.3 Model Garden 模型目录（2026-11-14 实测）
+
+```text
+GET https://aiplatform.googleapis.com/v1beta1/publishers/google/models?pageSize=N[&pageToken=…]
+```
+
+- 200：`{"publisherModels":[{"name":"publishers/google/models/<id>","versionId":"default","launchStage":"GA","publisherModelTemplate":"…"}, …],"nextPageToken":"…"}`；最后一页没有 `nextPageToken`。部分条目还有 `openSourceCategory`、`supportedActions`。
+- 共 35 项（`pageSize=200` 时一页返回；`pageSize=20` 时两页 20 + 15）。夹具：`publisher_models_page1.json`、`publisher_models_page2.json`。
+- **不含任何 token 上限字段**：`view=PUBLISHER_MODEL_VIEW_FULL` 的列表与单模型 `GET …/models/gemini-4-argon` 也没有。
+- `v1/publishers/google/models`（列表）返回 404 HTML；`v1/publishers/google/models/<id>`（单个）返回 200。
+- 用 gcloud 用户凭据（ADC）时**必须**带 `x-goog-user-project: {PROJECT_ID}`，否则 403 `SERVICE_DISABLED`（提示需要 quota project）。App 用的是用户项目里的 Android OAuth 客户端，默认**不发送该头**，403 后带上项目 ID 重试一次；Android 上是否需要：**未验证**（`roles/aiplatform.user` 不含 `serviceusage.services.use`，默认发该头反而可能被拒）。带该头时 gcloud 凭据实测 200。
+- 401（无效 token）：错误体是**普通 JSON 对象**（不是数组），`details[0].reason` 为 `CREDENTIALS_MISSING`。夹具：`publisher_models_error_401.json`。
+- 目录是全局目录，不代表都能聊天。用 `openapi/chat/completions` 实测（`max_tokens=8`）：`gemini-1.5-pro-002` → 404（不存在或无权访问）；`gemini-2.5-flash-tts` → 400 `INVALID_ARGUMENT`；`gemini-embedding-2` → 429（每分钟配额）；`gemini-3.8-flash`、`gemini-4-carbon` → 200。
 
 ## 2. 推理参数与输出预算
 
@@ -133,7 +148,7 @@ POST https://aiplatform.googleapis.com/v1/projects/{PROJECT_ID}/locations/global
 
 ## 7. 未验证项
 
-- 429 的错误体结构：未验证。
+- 429 的错误体结构：聊天端点已观察到一次（2026-11-14，`gemini-embedding-2` 配额超限），同为数组包一个对象，`status` 未记录夹具。
 - 真实**过期** access token 的 401 错误体：未验证（本文 401 夹具来自无效字符串 token，`details[0].reason` 可能不同；实现只依赖 HTTP 状态码 401，不依赖该字段）。
 - 并行工具调用时第二个调用的 `extra_content` 缺失是否对所有提示都成立：只观察了一次。
 - 流式加工具调用的完整往返（流式返回工具调用后，回放结果并得到最终回答）：未验证。
@@ -164,6 +179,9 @@ POST https://aiplatform.googleapis.com/v1/projects/{PROJECT_ID}/locations/global
 | `error_400_missing_signature.json` | 400，回放时缺少 thought_signature |
 | `error_404_model.json` | 404，模型不存在 |
 | `models_404.html` | GET models 端点返回的 404 HTML 页面 |
+| `publisher_models_page1.json` | Model Garden 目录第 1 页（`pageSize=20`，带 `nextPageToken`），原样未改 |
+| `publisher_models_page2.json` | Model Garden 目录第 2 页（15 项，无 `nextPageToken`），原样未改 |
+| `publisher_models_error_401.json` | Model Garden 目录 401（无效 token），普通 JSON 对象 |
 
 ### 9.2 脱敏规则
 

@@ -358,7 +358,12 @@ private fun CustomContextWindows(
         pinnedIds = listOf(provider.selectedModel).filter { it.isNotBlank() },
         query = query, maxRenderedOthers = 8,
     )
-    SettingsSection("逐模型窗口", "标准模型目录不提供可靠的窗口信息；未知时按 32K 保守回退，不代表模型实际能力。") {
+    val description = if (provider.usesGoogleOAuth) {
+        "已核实的 Vertex 模型使用官方窗口；其他模型按 32K 保守回退，不代表模型实际能力。"
+    } else {
+        "标准模型目录不提供可靠的窗口信息；未知时按 32K 保守回退，不代表模型实际能力。"
+    }
+    SettingsSection("逐模型窗口", description) {
         Column(Modifier.padding(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             TextButton(onClick = { expanded = !expanded; query = "" }) { Text(if (expanded) "只显示当前模型" else "查找其他模型与已有覆盖") }
             if (expanded) {
@@ -368,7 +373,14 @@ private fun CustomContextWindows(
             (window.pinned + window.others).forEach { model ->
                 key(model) {
                     Text(if (model == provider.selectedModel) "当前模型：$model" else model)
-                    ModelContextWindowField(provider.modelContextWindows[model], null) { onCommit(model, it) }
+                    ModelContextWindowField(
+                        configured = provider.modelContextWindows[model],
+                        builtInWindowTokens = ModelContextCatalog.builtInContextWindow(
+                            ChatProviderId.CUSTOM_OPENAI,
+                            model,
+                            provider,
+                        ),
+                    ) { onCommit(model, it) }
                 }
             }
             if (window.isEmpty) Text("没有匹配的模型")

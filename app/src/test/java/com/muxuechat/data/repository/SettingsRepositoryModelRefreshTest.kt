@@ -213,6 +213,109 @@ class SettingsRepositoryModelRefreshTest {
         assertEquals("grok-4.7", provider.selectedModel)
     }
 
+    // ---------- Google Vertex（Model Garden） ----------
+
+    /** Google 供应商走目录来源，不碰任何 API Key；原选择仍在目录里就保留。 */
+    @Test
+    fun googleRefresh_usesCatalogAndKeepsListedSelection() = runBlocking {
+        seedGoogle(selectedModel = CustomProvider.GOOGLE_DEFAULT_MODEL)
+        val catalog = FakeGoogleCatalog { listOf("google/gemini-3.8-flash", CustomProvider.GOOGLE_DEFAULT_MODEL) }
+        val repository = repository(googleCatalog = catalog)
+
+        val models = repository.refreshProviderModels(GOOGLE_ID)
+        val updated = settingsDataStore.settings.first().customProviders.single()
+
+        assertEquals(listOf("google/gemini-3.8-flash", CustomProvider.GOOGLE_DEFAULT_MODEL), models)
+        assertEquals(models, updated.models)
+        assertEquals(CustomProvider.GOOGLE_DEFAULT_MODEL, updated.selectedModel)
+        assertTrue(updated.modelsUpdatedAtMillis > 0L)
+        assertFalse(providerKeys.hasApiKey(GOOGLE_ID))
+        // 项目 ID 交给目录来源，供 403 兜底时作配额项目。
+        assertEquals(listOf("test-project-01"), catalog.projectIds)
+    }
+
+    /** 目录按字母序最前的是已下线旧模型；不在目录里的手填选择必须保留，而不是换成首项。 */
+    @Test
+    fun googleRefresh_keepsUnlistedSelection() = runBlocking {
+        seedGoogle(selectedModel = "google/my-tuned-model")
+        val repository = repository(
+            googleCatalog = FakeGoogleCatalog { listOf("google/gemini-1.5-pro-002", CustomProvider.GOOGLE_DEFAULT_MODEL) },
+        )
+
+        repository.refreshProviderModels(GOOGLE_ID)
+
+        assertEquals("google/my-tuned-model", settingsDataStore.settings.first().customProviders.single().selectedModel)
+    }
+
+    @Test
+    fun googleRefresh_providerDeletedDuringRequest_discardsResult() = runBlocking {
+        seedGoogle(selectedModel = CustomProvider.GOOGLE_DEFAULT_MODEL)
+        lateinit var repository: SettingsRepositoryImpl
+        repository = repository(
+            googleCatalog = FakeGoogleCatalog {
+                repository.deleteCustomProvider(GOOGLE_ID)
+                listOf(CustomProvider.GOOGLE_DEFAULT_MODEL)
+            },
+        )
+
+        val error = runCatching { repository.refreshProviderModels(GOOGLE_ID) }.exceptionOrNull()
+
+        assertTrue(error?.message.orEmpty().contains("已被删除"))
+        assertTrue(settingsDataStore.settings.first().customProviders.isEmpty())
+    }
+
+    @Test
+    fun googleRefresh_failureKeepsOldCatalog() = runBlocking {
+        seedGoogle(selectedModel = CustomProvider.GOOGLE_DEFAULT_MODEL, models = listOf(CustomProvider.GOOGLE_DEFAULT_MODEL))
+        val repository = repository(googleCatalog = FakeGoogleCatalog { error("请先在设置中登录 Google") })
+
+        val error = runCatching { repository.refreshProviderModels(GOOGLE_ID) }.exceptionOrNull()
+
+        assertEquals("请先在设置中登录 Google", error?.message)
+        val provider = settingsDataStore.settings.first().customProviders.single()
+        assertEquals(listOf(CustomProvider.GOOGLE_DEFAULT_MODEL), provider.models)
+        assertEquals(CustomProvider.GOOGLE_DEFAULT_MODEL, provider.selectedModel)
+    }
+
+    /** 没有接入目录来源（旧构造路径）时给出可读失败，绝不退回 API Key 通道。 */
+    @Test
+    fun googleRefresh_withoutCatalog_failsReadably() = runBlocking {
+        seedGoogle(selectedModel = CustomProvider.GOOGLE_DEFAULT_MODEL)
+
+        val error = runCatching { repository().refreshProviderModels(GOOGLE_ID) }.exceptionOrNull()
+
+        assertTrue(error?.message.orEmpty().contains("Google Vertex"))
+    }
+
+    private suspend fun seedGoogle(selectedModel: String, models: List<String> = emptyList()) {
+        settingsDataStore.updateSettings {
+            ChatSettings(
+                provider = ChatProviderId.CUSTOM_OPENAI,
+                customProviders = listOf(
+                    CustomProvider(
+                        id = GOOGLE_ID,
+                        name = CustomProvider.GOOGLE_DEFAULT_NAME,
+                        baseUrl = "",
+                        googleProjectId = "test-project-01",
+                        models = models,
+                        selectedModel = selectedModel,
+                        authKind = ProviderAuthKind.GOOGLE_OAUTH,
+                    ),
+                ),
+                activeCustomProviderId = GOOGLE_ID,
+            )
+        }
+    }
+
+    private class FakeGoogleCatalog(private val block: suspend () -> List<String>) : GoogleVertexModelCatalogSource {
+        val projectIds = mutableListOf<String>()
+
+        override suspend fun listModels(projectId: String): List<String> {
+            projectIds += projectId
+            return block()
+        }
+    }
+
     private suspend fun seedXai(selectedModel: String, models: List<String> = emptyList()) {
         settingsDataStore.updateSettings {
             ChatSettings(
@@ -254,6 +357,7 @@ class SettingsRepositoryModelRefreshTest {
         deepSeekClient: DeepSeekApiClient = DeepSeekApiClient(clientReturning(SUCCESS_BODY), NO_OP_LOGGER),
         openAiClient: OpenAiCompatibleClient = OpenAiCompatibleClient(clientReturning(SUCCESS_BODY), NO_OP_LOGGER),
         xaiCatalog: XaiModelCatalogSource? = null,
+        googleCatalog: GoogleVertexModelCatalogSource? = null,
     ) = SettingsRepositoryImpl(
         settingsDataStore = settingsDataStore,
         apiKeyStore = deepSeekKeys,
@@ -262,6 +366,7 @@ class SettingsRepositoryModelRefreshTest {
         deepSeekApiClient = deepSeekClient,
         legacyCliProxyApiKeyStore = UnusedLegacyKeys(),
         xaiModelCatalog = xaiCatalog,
+        googleModelCatalog = googleCatalog,
     )
 
     private fun deepSeekClient(body: String, statusCode: Int = 200) =
@@ -329,6 +434,7 @@ class SettingsRepositoryModelRefreshTest {
 
     private companion object {
         const val XAI_ID = "xai"
+        const val GOOGLE_ID = "google"
         const val SUCCESS_BODY =
             """{"data":[{"id":"deepseek-v4-flash"},{"id":"deepseek-v4-pro"}]}"""
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()

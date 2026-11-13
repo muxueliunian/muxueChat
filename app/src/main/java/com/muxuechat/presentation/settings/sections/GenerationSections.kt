@@ -136,12 +136,18 @@ private fun MaxTokensRow(
             }
         },
     )
+    // 当前模型已核实的单次输出上限（目前只有 Google Vertex 收录的模型）；只在会被收敛时提示。
+    val modelCap = parsed?.let { value ->
+        settings.effectiveMaxTokens(settings.activeModel, settings.streamEnabled, value)
+            .takeIf { it < value }
+    }
     SettingsRow(
         title = "最大 Token",
-        subtitle = if (parsed == null) {
-            "请输入 ${ChatSettings.MIN_MAX_TOKENS}~${ChatSettings.MAX_MAX_TOKENS} 之间的数值"
-        } else {
-            "单次响应的上限，同时作为上下文预算里的输出预留"
+        subtitle = when {
+            parsed == null -> "请输入 ${ChatSettings.MIN_MAX_TOKENS}~${ChatSettings.MAX_MAX_TOKENS} 之间的数值"
+            modelCap != null -> "当前模型${if (settings.streamEnabled) "流式" else "非流式"}单次最多输出 " +
+                "$modelCap，超出部分按该上限发送"
+            else -> "单次响应的上限，同时作为上下文预算里的输出预留"
         },
         trailing = {
             OutlinedTextField(

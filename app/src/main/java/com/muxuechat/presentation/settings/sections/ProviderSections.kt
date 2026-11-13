@@ -873,8 +873,8 @@ private fun ProviderModelsSection(
         description = if (provider.usesXaiOAuth) {
             "模型列表来自 xAI 订阅服务，需先登录。窗口覆盖统一在「上下文管理」中配置。"
         } else if (provider.usesGoogleOAuth) {
-            "Vertex 的 OpenAI 兼容端点不提供模型列表（实测 404），请手动添加模型 ID，例如 " +
-                "${CustomProvider.GOOGLE_DEFAULT_MODEL}。窗口覆盖统一在「上下文管理」中配置。"
+            "模型列表来自 Vertex Model Garden，需先登录，其中也有 TTS、embedding 等不能聊天的模型。" +
+                "已核实的模型会自动套用官方上下文窗口。"
         } else {
             "服务不支持 /models 时可手动添加。窗口覆盖统一在「上下文管理」中配置。"
         },
@@ -968,24 +968,12 @@ private fun ProviderModelsSection(
                 }
             }
 
-            if (provider.usesGoogleOAuth) {
-                // 禁用必须说明原因，而不是点了没反应。
-                OutlinedButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
-                ) {
-                    Text("从服务获取模型列表")
-                }
-                MetaLine("不可用：Google Vertex 的 openapi 端点没有 /models，请用上方的「手动添加模型 ID」。")
-            } else {
-                RefreshModelsButton(
-                    isRefreshingThis = isRefreshingThis,
-                    isRefreshingOther = isRefreshingOther,
-                    idleLabel = "从服务获取模型列表",
-                    onRefresh = onRefresh,
-                )
-            }
+            RefreshModelsButton(
+                isRefreshingThis = isRefreshingThis,
+                isRefreshingOther = isRefreshingOther,
+                idleLabel = "从服务获取模型列表",
+                onRefresh = onRefresh,
+            )
         }
     }
 }
