@@ -25,8 +25,7 @@ data class ConversationRpSettings(
     val protagonistDescription: String = "",
     val protagonistInitialState: String = "",
     val narrativeMinChars: Int = 0,
-    val narrativePerspective: RpNarrativePerspective = RpNarrativePerspective.DEFAULT,
-    val plotSuggestionPerspective: RpPlotSuggestionPerspective = RpPlotSuggestionPerspective.DEFAULT,
+    val playMode: RpPlayMode = RpPlayMode.DEFAULT,
     val rpMarkerMode: RpMarkerMode = RpMarkerMode.DEFAULT,
     val updatedAtMillis: Long,
 )

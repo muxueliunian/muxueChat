@@ -84,7 +84,7 @@ object RpSettingsListing {
                     field("简介", card.description)
                     field("人设", card.persona)
                     field("说话风格", card.speakingStyle)
-                    field("用户身份", card.userIdentity)
+                    field("如何称呼和看待主角", card.userIdentity)
                     field("禁止事项与边界", card.boundaries)
                     entries(card.entries)
                 }
@@ -98,7 +98,7 @@ object RpSettingsListing {
             }
             RpSettingKind.PROTAGONIST -> inventory.protagonists.map { profile ->
                 profile.id to buildString {
-                    field("名称", profile.name.ifBlank { "（未命名，代表玩家本人）" })
+                    field("名称", profile.name.ifBlank { "（未命名）" })
                     field("简介", profile.description)
                     entries(profile.entries)
                 }

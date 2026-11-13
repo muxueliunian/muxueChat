@@ -119,7 +119,7 @@ object RpSettingPatcher {
             "description" to "简介",
             "persona" to "人设",
             "speaking_style" to "说话风格",
-            "user_identity" to "用户身份",
+            "user_identity" to "如何称呼和看待主角",
             "boundaries" to "禁止事项与边界",
         )
         RpSettingKind.SUPPORTING_CHARACTER, RpSettingKind.PROTAGONIST -> linkedMapOf(

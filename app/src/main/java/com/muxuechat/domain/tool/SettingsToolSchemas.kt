@@ -32,12 +32,12 @@ object SettingsToolSchemas {
                 "不是某个角色如何说话。草稿会先展示给用户预览和修改，用户确认后才会保存。"
 
         SettingsTool.CREATE_PROTAGONIST ->
-            "根据用户提供的需求描述或资料，创建角色扮演中**玩家自己扮演的主角**的设定草稿。" +
+            "根据用户提供的需求描述或资料，创建角色扮演中的**主角**（与角色卡人物对戏的另一位主要人物，用户可以扮演角色卡人物或主角）的设定草稿。" +
                 "主角保存为主角档案并绑定到当前会话，因此没有会话时无法保存。" +
                 "草稿会先展示给用户预览和修改，用户确认后才会保存。"
 
         SettingsTool.CREATE_SUPPORTING_CHARACTER ->
-            "根据用户提供的需求描述或资料，创建一个**配角**的设定草稿。配角是剧情里除角色卡人物与玩家主角之外的人物，" +
+            "根据用户提供的需求描述或资料，创建一个**配角**的设定草稿。配角是剧情里除角色卡人物与主角之外的人物，" +
                 "只有名称、简介和文本词条，没有状态数值。不要用角色卡代替配角。" +
                 "草稿会先展示给用户预览和修改，用户确认后才会保存。"
 
@@ -105,7 +105,7 @@ object SettingsToolSchemas {
             stringProperty("description", "新简介（角色卡、配角、主角）。")
             stringProperty("persona", "新人设全文（角色卡）。")
             stringProperty("speaking_style", "新说话风格（角色卡）。")
-            stringProperty("user_identity", "新用户身份（角色卡）。")
+            stringProperty("user_identity", "新的「如何称呼和看待主角」（角色卡）。")
             stringProperty("boundaries", "新禁止事项与边界（角色卡）。")
             stringProperty("content", "新正文全文（世界观、文风）。")
             putJsonObject("set_text_entries") {
@@ -232,7 +232,7 @@ object SettingsToolSchemas {
             stringProperty("description", "角色简介，一两句话说明这是谁。")
             stringProperty("persona", "详细人设：性格、背景、动机、习惯、与他人的关系。")
             stringProperty("speaking_style", "该角色说话的方式：用词、语气、句长、口头禅。不要写整段正文的叙事风格。")
-            stringProperty("user_identity", "该角色眼中的玩家是谁，如何称呼玩家。")
+            stringProperty("user_identity", "该角色如何称呼和看待主角。")
             stringProperty("boundaries", "禁止事项与边界：这个角色不会做什么、不应出现什么内容。")
             putJsonObject("metric_definitions") {
                 put("type", "array")
@@ -282,10 +282,10 @@ object SettingsToolSchemas {
     private fun protagonistSchema(): JsonObject = buildJsonObject {
         put("type", "object")
         putJsonObject("properties") {
-            stringProperty("name", "主角名字，也就是玩家在剧情里的称呼。必填，简短。")
+            stringProperty("name", "主角名字，也就是剧情里对主角的称呼。必填，简短。")
             stringProperty(
                 "description",
-                "主角是谁：身份、性格、外貌、经历、与角色的关系。写玩家扮演的这个人，不要写对手角色。",
+                "主角是谁：身份、性格、外貌、经历、与角色的关系。只写主角这个人，不要写对手角色。",
             )
             stringProperty(
                 "initial_state",

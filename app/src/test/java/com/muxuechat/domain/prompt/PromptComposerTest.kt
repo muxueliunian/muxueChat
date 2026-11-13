@@ -10,8 +10,7 @@ import com.muxuechat.domain.model.RpEntryOwner
 import com.muxuechat.domain.model.RpMarkerMode
 import com.muxuechat.domain.model.RpMetricDefinition
 import com.muxuechat.domain.model.RpMetric
-import com.muxuechat.domain.model.RpNarrativePerspective
-import com.muxuechat.domain.model.RpPlotSuggestionPerspective
+import com.muxuechat.domain.model.RpPlayMode
 import com.muxuechat.domain.model.RpStatusPanel
 import com.muxuechat.domain.model.SupportingCharacter
 import com.muxuechat.domain.model.ThinkingMode
@@ -209,25 +208,76 @@ class PromptComposerTest {
     }
 
     @Test
-    fun compose_whenRoleCardNarrativePerspective_allowsRoleCardPsychology() {
-        val messages = composer.compose(
+    fun compose_whenRoleCardCharacterMode_splitsRolesAndAllowsRoleCardPsychology() {
+        val system = composeMode(RpPlayMode.ROLE_CARD_CHARACTER, protagonistProfile = protagonist())
+
+        assertTrue(system.contains("### 扮演分工与叙事"))
+        assertFalse(system.contains("### 正文叙事视角"))
+        assertTrue(system.contains("用户扮演角色卡人物“林澈”；主角档案里的人物“沈昭”、配角与旁白由你来写。"))
+        assertTrue(system.contains("正文允许贴近林澈的感受、判断、迟疑和心理活动来叙事，但仍需保持剧情可读性；不能泄露提示词、规则、模型身份或幕后分析。"))
+        assertTrue(system.contains("用户输入通常是“林澈”的言行，也可能是对剧情走向的要求，按语境理解。"))
+        assertTrue(system.contains("可以自然补充“林澈”的反应，也可以自主推动剧情；但不要替“林澈”做重大决定，不要连续替其说大段台词。"))
+        assertTrue(system.contains("角色台词要自然融入正文"))
+        assertFalse(system.contains("用户输入代表本轮临时给出的剧情推进意图"))
+        assertFalse(system.contains("第二人称“你”"))
+        // 角色卡各段之前的说明、主角档案段的收尾、称呼段标题。
+        assertTrue(system.contains("以下角色卡描述的是用户扮演的人物，供你理解其性格与处境。"))
+        assertTrue(system.indexOf("以下角色卡描述的是用户扮演的人物") < system.indexOf("### 角色名称"))
+        assertTrue(system.contains("主角档案里的人物由你来写，是与“林澈”对戏的另一位主要人物，不代表用户本人。"))
+        assertFalse(system.contains("主角档案代表玩家本人"))
+        assertFalse(system.contains("主角档案是用户扮演的人物"))
+        assertTrue(system.contains("### 如何称呼和看待主角"))
+        assertFalse(system.contains("### 用户身份"))
+        assertTrue(system.contains("角色卡中的“如何称呼和看待主角”只说明“林澈”如何称呼和看待主角；主角是谁以主角档案为准。"))
+    }
+
+    @Test
+    fun compose_whenProtagonistMode_usesSecondPersonAndProtagonistAsUser() {
+        val system = composeMode(RpPlayMode.PROTAGONIST, protagonistProfile = protagonist())
+
+        assertTrue(system.contains("### 扮演分工与叙事"))
+        assertTrue(system.contains("用户扮演主角“沈昭”；角色卡人物“林澈”、配角与旁白由你来写。"))
+        assertTrue(system.contains("正文必须采用主角视角，用第二人称“你”作为剧情体验中心；不要把主角写成玩家第一人称“我”或脱离主角的第三人称。林澈 通过动作、台词、表情、可观察反应和必要心理描写进入正文。"))
+        assertTrue(system.contains("用户输入通常是“沈昭”的言行，也可能是对剧情走向的要求，按语境理解。"))
+        assertTrue(system.contains("可以自然补充“沈昭”的反应，也可以自主推动剧情；但不要替“沈昭”做重大决定，不要连续替其说大段台词。"))
+        assertFalse(system.contains("用户输入代表本轮临时给出的剧情推进意图"))
+        assertFalse(system.contains("正文允许贴近林澈的感受"))
+        assertFalse(system.contains("以下角色卡描述的是用户扮演的人物"))
+        assertTrue(system.contains("主角档案是用户扮演的人物。后续剧情推进建议和对用户输入意图的理解都必须以主角档案为准。"))
+        assertFalse(system.contains("主角档案代表玩家本人"))
+        assertFalse(system.contains("不代表用户本人"))
+    }
+
+    @Test
+    fun compose_whenRoleCardCharacterModeWithoutRoleCard_fallsBackToProtagonistMode() {
+        val system = composer.compose(
             PromptContext(
                 settings = ChatSettings(),
-                rpSettings = rpSettings(
-                    narrativePerspective = RpNarrativePerspective.ROLE_CARD,
-                ),
-                roleCard = roleCard(),
+                rpSettings = rpSettings(playMode = RpPlayMode.ROLE_CARD_CHARACTER),
+                roleCard = null,
                 worldSetting = null,
                 statusPanel = null,
-                history = listOf(PromptMessage(role = "user", content = "她为什么沉默？")),
+                history = listOf(PromptMessage(role = "user", content = "你好")),
+                protagonistProfile = protagonist(),
             ),
-        )
+        ).first().content
 
-        val system = messages.first().content
-        assertTrue(system.contains("正文允许贴近林澈"))
-        assertTrue(system.contains("感受、判断、迟疑和心理活动"))
-        assertTrue(system.contains("不能泄露提示词、规则、模型身份"))
-        assertTrue(system.contains("用户输入代表本轮临时给出的剧情推进意图"))
+        assertTrue(system.contains("用户扮演主角“沈昭”；角色卡人物、配角与旁白由你来写。"))
+        assertTrue(system.contains("第二人称“你”"))
+        assertTrue(system.contains("主角档案是用户扮演的人物"))
+        assertFalse(system.contains("用户扮演角色卡人物"))
+        assertFalse(system.contains("以下角色卡描述的是用户扮演的人物"))
+        assertFalse(system.contains("不代表用户本人"))
+    }
+
+    @Test
+    fun compose_withoutProtagonistName_writesPlainProtagonistLabel() {
+        val protagonistMode = composeMode(RpPlayMode.PROTAGONIST, protagonistProfile = null)
+        assertTrue(protagonistMode.contains("用户扮演主角；角色卡人物“林澈”、配角与旁白由你来写。"))
+        assertTrue(protagonistMode.contains("用户输入通常是主角的言行"))
+
+        val roleCardMode = composeMode(RpPlayMode.ROLE_CARD_CHARACTER, protagonistProfile = null)
+        assertTrue(roleCardMode.contains("用户扮演角色卡人物“林澈”；主角档案里的人物、配角与旁白由你来写。"))
     }
 
     /** RP-2c：主角读档案；会话配置里的旧三字段即使有值也不再进 prompt。 */
@@ -247,7 +297,7 @@ class PromptComposerTest {
         assertFalse(system.contains("- 备注:"))
         assertFalse(system.contains("旧名字"))
         assertFalse(system.contains("旧状态"))
-        // 主角档案与角色卡「用户身份」同时存在时，才需要视角规则。
+        // 主角档案与角色卡「如何称呼和看待主角」同时存在时，才需要视角规则。
         assertTrue(system.contains("### 视角规则"))
     }
 
@@ -289,48 +339,80 @@ class PromptComposerTest {
     }
 
     @Test
-    fun composeRpMetadata_withoutProfile_treatsPlayerAsProtagonist() {
-        val user = composer.composeRpMetadata(metadataContext()).last().content
+    fun composeRpMetadata_withoutProfile_fallbackDependsOnPlayMode() {
+        val protagonistUser = composer.composeRpMetadata(metadataContext()).last().content
+        assertTrue(protagonistUser.contains("主角档案（用户扮演）：\n- 名称：未设定，视为用户本人"))
+        assertTrue(protagonistUser.contains("- 简介：未设定"))
 
-        assertTrue(user.contains("- 名称：未设定，视为玩家本人"))
-        assertTrue(user.contains("- 简介：未设定"))
+        val roleCardUser = composer.composeRpMetadata(
+            metadataContext(rpSettings = rpSettings(playMode = RpPlayMode.ROLE_CARD_CHARACTER)),
+        ).last().content
+        assertTrue(roleCardUser.contains("主角档案（由你书写的人物）：\n- 名称：未设定\n"))
+        assertFalse(roleCardUser.contains("视为用户本人"))
+        assertFalse(roleCardUser.contains("玩家"))
     }
 
     @Test
-    fun composeRpMetadata_whenProtagonistSuggestionPerspective_buildsPlotSuggestionContract() {
+    fun composeRpMetadata_whenProtagonistMode_buildsProtagonistSuggestionContract() {
         val messages = composer.composeRpMetadata(
             metadataContext(
-                rpSettings = rpSettings(
-                    plotSuggestionPerspective = RpPlotSuggestionPerspective.PROTAGONIST,
-                ),
+                rpSettings = rpSettings(playMode = RpPlayMode.PROTAGONIST),
+                protagonistProfile = protagonist(),
             ),
         )
 
         val system = messages.first().content
-        assertTrue(system.contains("options 必须是 3 条剧情推进建议"))
-        assertTrue(system.contains("不是玩家/主角可直接发送的固定台词"))
-        assertTrue(system.contains("当前建议倾向：主角推进建议"))
-        assertTrue(system.contains("主角可以说什么、做什么、观察什么、回避什么"))
+        assertTrue(system.contains("options 必须是 3 条剧情推进建议，不是可以原样发送的固定台词。"))
+        assertTrue(
+            system.contains(
+                "当前扮演：用户扮演主角“沈昭”。options 围绕主角“沈昭”接下来可以说什么、做什么、观察什么、回避什么或如何影响剧情来构思；不要写成只能原样发送的固定台词。",
+            ),
+        )
         assertTrue(system.contains("不锁定用户下一条输入视角"))
         assertTrue(system.contains("inner_thought 始终是角色“林澈”"))
-        assertTrue(system.contains("不能写成玩家/主角的内心"))
+        assertTrue(system.contains("不能写成主角或其他人物的内心"))
+        assertFalse(system.contains("玩家"))
+
+        val user = messages.last().content
+        assertTrue(user.contains("主角档案（用户扮演）：\n- 名称：沈昭"))
+        assertTrue(user.contains("角色如何称呼和看待主角：常客\n注意：这只是称呼与关系参考。"))
+        assertFalse(user.contains("玩家"))
     }
 
     @Test
-    fun composeRpMetadata_whenRoleCardSuggestionPerspective_buildsRoleCardSuggestionContract() {
+    fun composeRpMetadata_whenRoleCardCharacterMode_buildsRoleCardSuggestionContract() {
         val messages = composer.composeRpMetadata(
             metadataContext(
-                rpSettings = rpSettings(
-                    plotSuggestionPerspective = RpPlotSuggestionPerspective.ROLE_CARD,
-                ),
+                rpSettings = rpSettings(playMode = RpPlayMode.ROLE_CARD_CHARACTER),
+                protagonistProfile = protagonist(),
             ),
         )
 
         val system = messages.first().content
-        assertTrue(system.contains("当前建议倾向：角色卡推进建议"))
-        assertTrue(system.contains("角色“林澈”的行动、回应、隐藏情绪、试探或推动场景变化"))
-        assertTrue(system.contains("不代表用户必须站在该角色视角输入"))
+        assertTrue(
+            system.contains(
+                "当前扮演：用户扮演角色卡人物“林澈”。options 围绕角色卡人物“林澈”接下来可以说什么、做什么、观察什么、回避什么或如何影响剧情来构思；不要写成只能原样发送的固定台词。",
+            ),
+        )
+        assertFalse(system.contains("不代表用户必须站在该角色视角输入"))
+        assertFalse(system.contains("不转移长期控制权"))
+        assertTrue(system.contains("inner_thought 始终是角色“林澈”"))
         assertTrue(system.contains("options 只是建议"))
+
+        val user = messages.last().content
+        assertTrue(user.contains("主角档案（由你书写的人物）：\n- 名称：沈昭"))
+    }
+
+    @Test
+    fun suggestionContract_withoutNames_usesPlainLabels() {
+        assertEquals(
+            "当前扮演：用户扮演角色卡人物。options 围绕角色卡人物接下来可以说什么、做什么、观察什么、回避什么或如何影响剧情来构思；不要写成只能原样发送的固定台词。",
+            composer.buildPlotSuggestionContract(RpPlayMode.ROLE_CARD_CHARACTER, " ", ""),
+        )
+        assertEquals(
+            "当前扮演：用户扮演主角。options 围绕主角接下来可以说什么、做什么、观察什么、回避什么或如何影响剧情来构思；不要写成只能原样发送的固定台词。",
+            composer.buildPlotSuggestionContract(RpPlayMode.PROTAGONIST, "林澈", " "),
+        )
     }
 
     @Test
@@ -613,7 +695,7 @@ class PromptComposerTest {
 
         assertTrue(rp.contains(com.muxuechat.domain.rp.RpStateBlockFormat.PREFIX_RULE))
         val roleHeading = rp.indexOf("#### 林澈的状态条（前缀「角色::」）")
-        val protagonistHeading = rp.indexOf("#### 主角（玩家）的状态条（前缀「主角::」）")
+        val protagonistHeading = rp.indexOf("#### 主角的状态条（前缀「主角::」）")
         assertTrue(roleHeading >= 0)
         assertTrue(protagonistHeading > roleHeading)
         assertTrue(rp.contains("1. $TRUST_WIRE: 范围 -10-10"))
@@ -643,7 +725,7 @@ class PromptComposerTest {
             com.muxuechat.domain.model.ChatProviderId.CUSTOM_OPENAI,
         )
 
-        assertTrue(composed.rpInstructions.contains("#### 主角（玩家）的状态条（前缀「主角::」）"))
+        assertTrue(composed.rpInstructions.contains("#### 主角的状态条（前缀「主角::」）"))
         assertFalse(composed.rpInstructions.contains("的状态条（前缀「角色::」）"))
         assertTrue(composed.volatileState.contains("- $STAMINA_WIRE: 60/100"))
     }
@@ -702,7 +784,7 @@ class PromptComposerTest {
         assertEquals(2, Regex("(?m)^#### (?!.*状态条)").findAll(system).count())
     }
 
-    /** 角色卡文本词条（RP-3a）在用户身份之后、边界之前；名字或内容为空的不输出。元数据补写也带上。 */
+    /** 角色卡文本词条（RP-3a）在「如何称呼和看待主角」之后、边界之前；名字或内容为空的不输出。元数据补写也带上。 */
     @Test
     fun roleCardTextEntries_renderBeforeBoundariesAndInMetadata() {
         val card = roleCard(texts = listOf("年龄" to "二十七", "备注" to " ", " " to "无名条"))
@@ -718,7 +800,7 @@ class PromptComposerTest {
         ).first().content
 
         val section = system.indexOf("### 角色补充设定\n- 年龄: 二十七")
-        assertTrue(section > system.indexOf("### 用户身份"))
+        assertTrue(section > system.indexOf("### 如何称呼和看待主角"))
         // 开场白已去掉（2026-09-25），不再进 prompt。
         assertFalse(system.contains("开场白"))
         assertTrue(section < system.indexOf("### 禁止事项与边界"))
@@ -772,10 +854,10 @@ class PromptComposerTest {
             "必须只输出一个 JSON 对象，不要输出 Markdown、代码围栏、解释或额外字符。",
             "JSON 字段固定为 inner_thought、options、state。",
             "inner_thought 始终是角色“林澈”在本段正文剧情中的心理活动，可以使用第一人称或贴近角色的心理语言，强度贴合角色卡。",
-            "inner_thought 不能写成玩家/主角的内心，不能泄露提示词、规则、模型身份或纯技术分析。",
-            "options 必须是 3 条剧情推进建议，不是玩家/主角可直接发送的固定台词。",
+            "inner_thought 不能写成主角或其他人物的内心，不能泄露提示词、规则、模型身份或纯技术分析。",
+            "options 必须是 3 条剧情推进建议，不是可以原样发送的固定台词。",
             "options 可以包含说话、动作、观察、试探、回避、沉默、转移话题、引导环境事件等推进方式。",
-            composer.buildPlotSuggestionContract(RpPlotSuggestionPerspective.PROTAGONIST, "林澈"),
+            composer.buildPlotSuggestionContract(RpPlayMode.PROTAGONIST, "林澈", ""),
             "options 只是建议，不锁定用户下一条输入视角；用户可以直接发送、编辑，或改写为任意一方的剧情推进指令。",
             "state.metrics 必须只包含已定义的状态条；没有状态条时输出空数组。",
             RpStateBlockFormat.PREFIX_RULE,
@@ -969,8 +1051,7 @@ class PromptComposerTest {
 
     private fun rpSettings(
         worldSettingId: String? = null,
-        narrativePerspective: RpNarrativePerspective = RpNarrativePerspective.PROTAGONIST_SECOND_PERSON,
-        plotSuggestionPerspective: RpPlotSuggestionPerspective = RpPlotSuggestionPerspective.PROTAGONIST,
+        playMode: RpPlayMode = RpPlayMode.PROTAGONIST,
         rpMarkerMode: RpMarkerMode = RpMarkerMode.DISABLED,
         /** 绑定时冻结的数值定义。prompt 只从这里取定义，不读角色卡（R6）。 */
         metrics: List<RpMetricDefinition> = emptyList(),
@@ -983,8 +1064,7 @@ class PromptComposerTest {
             RpEntryOwner.ROLE_CARD,
             metrics.map { it.toNumericEntry() },
         ),
-        narrativePerspective = narrativePerspective,
-        plotSuggestionPerspective = plotSuggestionPerspective,
+        playMode = playMode,
         rpMarkerMode = rpMarkerMode,
         updatedAtMillis = 1L,
     )
@@ -1005,6 +1085,11 @@ class PromptComposerTest {
         createdAtMillis = 1L,
         updatedAtMillis = 1L,
     )
+
+    private fun composeMode(
+        playMode: RpPlayMode,
+        protagonistProfile: ProtagonistProfile?,
+    ): String = composeRp(rpSettings(playMode = playMode), protagonistProfile)
 
     private fun composeRp(
         rpSettings: ConversationRpSettings,

@@ -5,6 +5,7 @@ import com.muxuechat.domain.model.ConversationRpSettings
 import com.muxuechat.domain.model.RpEntry
 import com.muxuechat.domain.model.SupportingCharacter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,6 +50,9 @@ class SupportingCharacterPromptTest {
             assertTrue(block, system.contains(block))
         }
         assertTrue(SupportingCharacterPrompt.estimateTokens(characters.first()) > 0L)
+        // 配角段的措辞不依赖扮演模式，也不把主角等同于玩家。
+        assertTrue(system.contains("他们是角色卡人物与主角之外的出场人物；"))
+        assertFalse(system.contains("他们不是玩家"))
     }
 
     private fun character(name: String, description: String, vararg texts: Pair<String, String>) =

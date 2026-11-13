@@ -850,6 +850,15 @@ JVM 449/449；androidTest 编译通过。真机 instrumented 4 类 65/65（2026-
 - 取代 `enrichmentAfterAppliedCompletion_updatesPanel` 原先「补写结果叠加在正文结果之上」的预期：现在正文 6 / 吧台、元数据返回 8 / 雨巷时，面板仍是 6 / 吧台。
 - 验证：新增 JVM 用例钉住提示词；`ChatRepositoryRpStateTest`（设备测试）只通过 `compileDebugAndroidTestKotlin` 编译，未在设备上运行。
 
+#### 2026-11-14：扮演模式（取代 RP-3g 暂缓的玩法模式）
+
+- 「正文叙事视角」与「剧情推进建议方向」两个开关合并为一个单选「你扮演谁」，只有两种：角色卡人物（用户扮演角色卡人物，主角档案里的人物、配角与旁白由 AI 写）与主角（用户扮演主角，其余由 AI 写）。叙事方式沿用原两种视角的契约文字，不改。
+- 存储仍是 `conversation_rp_settings` 的原两列，不改 schema 与版本号：读时只看 `plotSuggestionPerspective`，`ROLE_CARD` 为角色卡人物，其余（含未知值）为主角；写出规范的一对（角色卡人物 = `ROLE_CARD` / `ROLE_CARD`，主角 = `PROTAGONIST_SECOND_PERSON` / `PROTAGONIST`）。旧会话的混搭值不主动改写，下次保存 RP 设置时写成规范的一对。映射集中在 `RpPlayMode`，有 JVM 测试。
+- 没有 RP 配置行的新会话默认角色卡人物；会话没绑角色卡时，提示词组装处按主角模式生成，存储的选择不变，设置页在该项下给出一行原因。
+- 分工与「不要替用户做重大决定」是软提醒，不是硬规则；用户没写到的地方 AI 可以补充用户扮演人物的反应，也可以自主推动剧情。
+- 角色卡的 `userIdentity` 字段显示名由「用户身份」改为「如何称呼和看待主角」（字段名与工具参数名 `user_identity` 不变）；提示词里不再把主角等同于玩家。
+- 未做导演模式（用户决定只支持这两种）。
+
 ## 10. 测试计划（v2 按评审重写）
 
 仓库已有可复用的基础：`RpDerivedDataIntegrityTest`（历史回滚、并发换角色、

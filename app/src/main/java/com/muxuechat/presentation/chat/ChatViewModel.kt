@@ -54,8 +54,7 @@ import com.muxuechat.domain.model.ProviderAuthKind
 import com.muxuechat.domain.model.RoleCard
 import com.muxuechat.domain.model.RoleCardDraft
 import com.muxuechat.domain.model.RpMarkerMode
-import com.muxuechat.domain.model.RpNarrativePerspective
-import com.muxuechat.domain.model.RpPlotSuggestionPerspective
+import com.muxuechat.domain.model.RpPlayMode
 import com.muxuechat.domain.model.RpStatusPanel
 import com.muxuechat.domain.model.WorldSetting
 import com.muxuechat.domain.model.WorldSettingDraft
@@ -1296,8 +1295,7 @@ class ChatViewModel(
         /** null 表示配角勾选没变，不改关联表。 */
         supportingCharacterIds: List<String>? = null,
         narrativeMinChars: Int? = null,
-        narrativePerspective: RpNarrativePerspective? = null,
-        plotSuggestionPerspective: RpPlotSuggestionPerspective? = null,
+        playMode: RpPlayMode? = null,
         rpMarkerMode: RpMarkerMode? = null,
     ) {
         viewModelScope.launch {
@@ -1320,8 +1318,7 @@ class ChatViewModel(
                     writingStyleId = writingStyleId,
                     protagonistProfileId = protagonistProfileId,
                     narrativeMinChars = narrativeMinChars,
-                    narrativePerspective = narrativePerspective,
-                    plotSuggestionPerspective = plotSuggestionPerspective,
+                    playMode = playMode,
                     rpMarkerMode = effectiveRpMarkerMode,
                 )
                 supportingCharacterIds?.let { ids ->

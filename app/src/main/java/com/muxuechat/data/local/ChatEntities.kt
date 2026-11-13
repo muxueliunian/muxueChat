@@ -19,8 +19,7 @@ import com.muxuechat.domain.model.RpMarkerMode
 import com.muxuechat.domain.model.RpMetric
 import com.muxuechat.domain.model.RpMetricDefinition
 import com.muxuechat.domain.model.RpMessageMetadata
-import com.muxuechat.domain.model.RpNarrativePerspective
-import com.muxuechat.domain.model.RpPlotSuggestionPerspective
+import com.muxuechat.domain.model.RpPlayMode
 import com.muxuechat.domain.model.RpStatusPanel
 import com.muxuechat.domain.model.SupportingCharacter
 import com.muxuechat.domain.model.WorldSetting
@@ -374,8 +373,7 @@ data class ConversationRpSettingsEntity(
         protagonistDescription = protagonistDescription,
         protagonistInitialState = protagonistInitialState,
         narrativeMinChars = narrativeMinChars,
-        narrativePerspective = RpNarrativePerspective.fromStorageValue(narrativePerspective),
-        plotSuggestionPerspective = RpPlotSuggestionPerspective.fromStorageValue(plotSuggestionPerspective),
+        playMode = RpPlayMode.fromStorage(narrativePerspective, plotSuggestionPerspective),
         rpMarkerMode = RpMarkerMode.fromStorageValue(rpMarkerMode),
         updatedAtMillis = updatedAtMillis,
     )
@@ -503,8 +501,8 @@ fun ConversationRpSettings.toEntity() = ConversationRpSettingsEntity(
     protagonistDescription = protagonistDescription,
     protagonistInitialState = protagonistInitialState,
     narrativeMinChars = narrativeMinChars,
-    narrativePerspective = narrativePerspective.storageValue,
-    plotSuggestionPerspective = plotSuggestionPerspective.storageValue,
+    narrativePerspective = playMode.narrativeStorageValue,
+    plotSuggestionPerspective = playMode.suggestionStorageValue,
     rpMarkerMode = rpMarkerMode.storageValue,
     updatedAtMillis = updatedAtMillis,
 )

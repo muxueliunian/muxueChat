@@ -65,8 +65,7 @@ import com.muxuechat.domain.model.RoleCard
 import com.muxuechat.domain.model.SupportingCharacter
 import com.muxuechat.domain.context.ContextWindowPlan
 import com.muxuechat.domain.model.RpMarkerMode
-import com.muxuechat.domain.model.RpNarrativePerspective
-import com.muxuechat.domain.model.RpPlotSuggestionPerspective
+import com.muxuechat.domain.model.RpPlayMode
 import com.muxuechat.domain.model.WorldSetting
 import com.muxuechat.domain.model.WritingStyleProfile
 
@@ -90,8 +89,7 @@ fun RpSettingsSheet(
     initialProtagonistProfileId: String?,
     initialSupportingCharacterIds: List<String>,
     initialNarrativeMinChars: Int,
-    initialNarrativePerspective: RpNarrativePerspective,
-    initialPlotSuggestionPerspective: RpPlotSuggestionPerspective,
+    initialPlayMode: RpPlayMode,
     initialRpMarkerMode: RpMarkerMode,
     draftRpEnabled: Boolean,
     draftRoleCardId: String?,
@@ -100,8 +98,7 @@ fun RpSettingsSheet(
     draftProtagonistProfileId: String?,
     draftSupportingCharacterIds: List<String>,
     draftNarrativeMinCharsText: String,
-    draftNarrativePerspective: RpNarrativePerspective,
-    draftPlotSuggestionPerspective: RpPlotSuggestionPerspective,
+    draftPlayMode: RpPlayMode,
     draftRpMarkerMode: RpMarkerMode,
     showRpMarkerOption: Boolean,
     isRpMarkerAvailable: Boolean,
@@ -123,8 +120,7 @@ fun RpSettingsSheet(
     onDraftProtagonistProfileIdChange: (String?) -> Unit,
     onDraftSupportingCharacterIdsChange: (List<String>) -> Unit,
     onDraftNarrativeMinCharsTextChange: (String) -> Unit,
-    onDraftNarrativePerspectiveChange: (RpNarrativePerspective) -> Unit,
-    onDraftPlotSuggestionPerspectiveChange: (RpPlotSuggestionPerspective) -> Unit,
+    onDraftPlayModeChange: (RpPlayMode) -> Unit,
     onDraftRpMarkerModeChange: (RpMarkerMode) -> Unit,
     onSave: (
         isRpEnabled: Boolean,
@@ -135,8 +131,7 @@ fun RpSettingsSheet(
         // 勾选没变时为 null，保存时不动关联表。
         supportingCharacterIds: List<String>?,
         narrativeMinChars: Int,
-        narrativePerspective: RpNarrativePerspective,
-        plotSuggestionPerspective: RpPlotSuggestionPerspective,
+        playMode: RpPlayMode,
         rpMarkerMode: RpMarkerMode,
     ) -> Unit,
     onCreateRoleCard: () -> Unit,
@@ -169,8 +164,7 @@ fun RpSettingsSheet(
         draftProtagonistProfileId != initialProtagonistProfileId ||
         draftSupportingCharacterIds != initialSupportingCharacterIds ||
         draftNarrativeMinCharsText.toNarrativeMinChars() != initialNarrativeMinChars ||
-        draftNarrativePerspective != initialNarrativePerspective ||
-        draftPlotSuggestionPerspective != initialPlotSuggestionPerspective ||
+        draftPlayMode != initialPlayMode ||
         effectiveDraftRpMarkerMode != initialRpMarkerMode
 
     val guardedDismiss = rememberGuardedDismiss(hasChanges, onDismiss)
@@ -197,8 +191,7 @@ fun RpSettingsSheet(
                         draftProtagonistProfileId,
                         draftSupportingCharacterIds.takeIf { it != initialSupportingCharacterIds },
                         draftNarrativeMinCharsText.toNarrativeMinChars(),
-                        draftNarrativePerspective,
-                        draftPlotSuggestionPerspective,
+                        draftPlayMode,
                         effectiveDraftRpMarkerMode,
                     )
                 },
@@ -263,21 +256,13 @@ fun RpSettingsSheet(
                 )
 
                 SectionTitle(
-                    icon = Icons.Outlined.EditNote,
-                    title = "正文叙事视角",
-                )
-                NarrativePerspectiveSection(
-                    selected = draftNarrativePerspective,
-                    onSelect = onDraftNarrativePerspectiveChange,
-                )
-
-                SectionTitle(
                     icon = Icons.Outlined.TheaterComedy,
-                    title = "剧情推进建议",
+                    title = "你扮演谁",
                 )
-                PlotSuggestionPerspectiveSection(
-                    selected = draftPlotSuggestionPerspective,
-                    onSelect = onDraftPlotSuggestionPerspectiveChange,
+                PlayModeSection(
+                    selected = draftPlayMode,
+                    hasRoleCard = draftRoleCardId != null,
+                    onSelect = onDraftPlayModeChange,
                 )
 
                 if (showRpMarkerOption) {
@@ -715,11 +700,6 @@ private fun ProtagonistProfileSection(
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = "玩家控制的主角，会写入 RP prompt，并作为剧情推进建议的依据。不绑定时视为玩家本人。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         NoneOption(
             label = "不绑定主角",
             selected = selectedId == null,
@@ -795,58 +775,33 @@ private fun NarrativeRequirementSection(
 }
 
 @Composable
-private fun NarrativePerspectiveSection(
-    selected: RpNarrativePerspective,
-    onSelect: (RpNarrativePerspective) -> Unit,
+private fun PlayModeSection(
+    selected: RpPlayMode,
+    hasRoleCard: Boolean,
+    onSelect: (RpPlayMode) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "控制正文采用哪一侧的叙事重心，不改变用户输入作为临时剧情推进意图的规则。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        SelectableRow(
+            selected = selected == RpPlayMode.ROLE_CARD_CHARACTER,
+            enabled = true,
+            onSelect = { onSelect(RpPlayMode.ROLE_CARD_CHARACTER) },
+            title = "角色卡人物",
+            subtitle = null,
         )
         SelectableRow(
-            selected = selected == RpNarrativePerspective.PROTAGONIST_SECOND_PERSON,
+            selected = selected == RpPlayMode.PROTAGONIST,
             enabled = true,
-            onSelect = { onSelect(RpNarrativePerspective.PROTAGONIST_SECOND_PERSON) },
-            title = "主角视角",
-            subtitle = "正文以第二人称“你”为中心展开，默认推荐。",
+            onSelect = { onSelect(RpPlayMode.PROTAGONIST) },
+            title = "主角",
+            subtitle = null,
         )
-        SelectableRow(
-            selected = selected == RpNarrativePerspective.ROLE_CARD,
-            enabled = true,
-            onSelect = { onSelect(RpNarrativePerspective.ROLE_CARD) },
-            title = "角色卡视角",
-            subtitle = "允许贴近角色卡人物的感受、判断和必要心理描写。",
-        )
-    }
-}
-
-@Composable
-private fun PlotSuggestionPerspectiveSection(
-    selected: RpPlotSuggestionPerspective,
-    onSelect: (RpPlotSuggestionPerspective) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "只影响建议倾向。用户直接发送或改写后，仍视为临时剧情推进指令。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SelectableRow(
-            selected = selected == RpPlotSuggestionPerspective.PROTAGONIST,
-            enabled = true,
-            onSelect = { onSelect(RpPlotSuggestionPerspective.PROTAGONIST) },
-            title = "主角推进建议",
-            subtitle = "优先建议主角说什么、做什么、观察什么或如何回避。",
-        )
-        SelectableRow(
-            selected = selected == RpPlotSuggestionPerspective.ROLE_CARD,
-            enabled = true,
-            onSelect = { onSelect(RpPlotSuggestionPerspective.ROLE_CARD) },
-            title = "角色卡推进建议",
-            subtitle = "优先建议角色卡人物如何行动、回应、隐藏情绪或推动剧情。",
-        )
+        if (selected == RpPlayMode.ROLE_CARD_CHARACTER && !hasRoleCard) {
+            Text(
+                text = "未绑定角色卡，将按「扮演主角」生成。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

@@ -95,8 +95,7 @@ fun MuxueChatApp(
                                 protagonistProfileId,
                                 supportingCharacterIds,
                                 narrativeMinChars,
-                                narrativePerspective,
-                                plotSuggestionPerspective,
+                                playMode,
                                 rpMarkerMode ->
                             viewModel.updateActiveConversationRpSettings(
                                 isRpEnabled = enabled,
@@ -106,8 +105,7 @@ fun MuxueChatApp(
                                 protagonistProfileId = protagonistProfileId,
                                 supportingCharacterIds = supportingCharacterIds,
                                 narrativeMinChars = narrativeMinChars,
-                                narrativePerspective = narrativePerspective,
-                                plotSuggestionPerspective = plotSuggestionPerspective,
+                                playMode = playMode,
                                 rpMarkerMode = rpMarkerMode,
                             )
                         },

@@ -26,8 +26,7 @@ import com.muxuechat.domain.model.RpEntryOwner
 import com.muxuechat.domain.model.RpMarkerMode
 import com.muxuechat.domain.model.RpMetricDefinition
 import com.muxuechat.domain.model.RpMetricSnapshot
-import com.muxuechat.domain.model.RpNarrativePerspective
-import com.muxuechat.domain.model.RpPlotSuggestionPerspective
+import com.muxuechat.domain.model.RpPlayMode
 import com.muxuechat.domain.model.RpStatusPanel
 import com.muxuechat.domain.model.SupportingCharacter
 import com.muxuechat.domain.model.SupportingCharacterDraft
@@ -499,10 +498,9 @@ class RpRepositoryImpl(
                     protagonistDescription = previous?.protagonistDescription.orEmpty(),
                     protagonistInitialState = previous?.protagonistInitialState.orEmpty(),
                     narrativeMinChars = previous?.narrativeMinChars.orZero(),
-                    narrativePerspective = (previous?.narrativePerspective
-                        ?: RpNarrativePerspective.DEFAULT).storageValue,
-                    plotSuggestionPerspective = (previous?.plotSuggestionPerspective
-                        ?: RpPlotSuggestionPerspective.DEFAULT).storageValue,
+                    // 库里仍是两列：按已解出的模式写回规范的一对，未改模式的保存不会让模式变掉。
+                    narrativePerspective = (previous?.playMode ?: RpPlayMode.DEFAULT).narrativeStorageValue,
+                    plotSuggestionPerspective = (previous?.playMode ?: RpPlayMode.DEFAULT).suggestionStorageValue,
                     rpMarkerMode = (previous?.rpMarkerMode ?: RpMarkerMode.DEFAULT).storageValue,
                     updatedAtMillis = now,
                 )
@@ -539,8 +537,7 @@ class RpRepositoryImpl(
         writingStyleId: String?,
         protagonistProfileId: String?,
         narrativeMinChars: Int?,
-        narrativePerspective: RpNarrativePerspective?,
-        plotSuggestionPerspective: RpPlotSuggestionPerspective?,
+        playMode: RpPlayMode?,
         rpMarkerMode: RpMarkerMode?,
     ) = database.withTransaction {
         require(chatDao.getConversation(conversationId) != null) { "会话不存在" }
@@ -551,6 +548,7 @@ class RpRepositoryImpl(
         val validWorldSettingId = worldSettingId?.takeIf { chatDao.getWorldSetting(it) != null }
         val validWritingStyleId = writingStyleId?.takeIf { chatDao.getWritingStyleProfile(it) != null }
         val validProtagonistProfileId = protagonistProfileId?.takeIf { chatDao.getProtagonistProfile(it) != null }
+        val effectivePlayMode = playMode ?: previousSettings?.playMode ?: RpPlayMode.DEFAULT
         val nextEntity = ConversationRpSettingsEntity(
             conversationId = conversationId,
             isRpEnabled = isRpEnabled,
@@ -567,16 +565,8 @@ class RpRepositoryImpl(
             protagonistInitialState = previousSettings?.protagonistInitialState.orEmpty(),
             narrativeMinChars = narrativeMinChars?.coerceIn(0, MAX_NARRATIVE_MIN_CHARS)
                 ?: previousSettings?.narrativeMinChars.orZero(),
-            narrativePerspective = (
-                narrativePerspective
-                    ?: previousSettings?.narrativePerspective
-                    ?: RpNarrativePerspective.DEFAULT
-                ).storageValue,
-            plotSuggestionPerspective = (
-                plotSuggestionPerspective
-                    ?: previousSettings?.plotSuggestionPerspective
-                    ?: RpPlotSuggestionPerspective.DEFAULT
-                ).storageValue,
+            narrativePerspective = effectivePlayMode.narrativeStorageValue,
+            plotSuggestionPerspective = effectivePlayMode.suggestionStorageValue,
             rpMarkerMode = (
                 rpMarkerMode
                     ?: previousSettings?.rpMarkerMode

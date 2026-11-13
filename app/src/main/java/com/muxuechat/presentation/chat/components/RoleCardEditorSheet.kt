@@ -155,7 +155,7 @@ fun RoleCardEditorSheet(
             )
 
             FormField(
-                label = "用户身份",
+                label = "如何称呼和看待主角",
                 value = userIdentity,
                 onValueChange = { userIdentity = it },
                 minLines = 2,

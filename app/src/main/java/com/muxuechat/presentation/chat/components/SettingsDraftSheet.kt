@@ -187,7 +187,7 @@ fun SettingsDraftSheet(
                 DraftField("说话风格", card.speakingStyle, minLines = 2) {
                     roleCard = card.copy(speakingStyle = it)
                 }
-                DraftField("用户身份", card.userIdentity) { roleCard = card.copy(userIdentity = it) }
+                DraftField("如何称呼和看待主角", card.userIdentity) { roleCard = card.copy(userIdentity = it) }
                 DraftField("禁止事项与边界", card.boundaries, minLines = 2) {
                     roleCard = card.copy(boundaries = it)
                 }

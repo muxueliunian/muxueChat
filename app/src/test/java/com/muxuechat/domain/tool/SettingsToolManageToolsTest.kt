@@ -135,7 +135,7 @@ class SettingsToolManageToolsTest {
         assertTrue(text.contains("- 年龄：27"))
         assertTrue(text.contains("- 好感度（0～100，初始 10）：亲近程度"))
         assertTrue(text.contains("[supporting_character] id=s1（配角，被几个会话勾选：0）"))
-        assertTrue(text.contains("名称：（未命名，代表玩家本人）"))
+        assertTrue(text.contains("名称：（未命名）"))
         assertFalse(text.contains("说话风格："))
     }
 

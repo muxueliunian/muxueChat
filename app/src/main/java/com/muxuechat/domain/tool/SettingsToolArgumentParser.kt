@@ -113,7 +113,7 @@ class SettingsToolArgumentParser(
                         description = root.string("description").limit(MAX_TEXT_LENGTH, warnings, "角色简介"),
                         persona = root.string("persona").limit(MAX_LONG_TEXT_LENGTH, warnings, "人设描述"),
                         speakingStyle = root.string("speaking_style").limit(MAX_TEXT_LENGTH, warnings, "说话风格"),
-                        userIdentity = root.string("user_identity").limit(MAX_TEXT_LENGTH, warnings, "用户身份"),
+                        userIdentity = root.string("user_identity").limit(MAX_TEXT_LENGTH, warnings, "如何称呼和看待主角"),
                         boundaries = root.string("boundaries").limit(MAX_TEXT_LENGTH, warnings, "边界"),
                         metricDefinitions = parseMetricDefinitions(root["metric_definitions"], warnings),
                     ),

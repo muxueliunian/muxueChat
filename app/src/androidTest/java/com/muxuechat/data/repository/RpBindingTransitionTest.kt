@@ -146,8 +146,7 @@ class RpBindingTransitionTest {
             writingStyleId = null,
             protagonistProfileId = null,
             narrativeMinChars = 300,
-            narrativePerspective = null,
-            plotSuggestionPerspective = null,
+            playMode = null,
             rpMarkerMode = null,
         )
 
@@ -882,8 +881,7 @@ class RpBindingTransitionTest {
             writingStyleId = null,
             protagonistProfileId = protagonist,
             narrativeMinChars = null,
-            narrativePerspective = null,
-            plotSuggestionPerspective = null,
+            playMode = null,
             rpMarkerMode = null,
         )
     }

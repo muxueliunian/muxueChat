@@ -199,8 +199,7 @@ class ChatDaoIntegrityTest {
             writingStyleId = null,
             protagonistProfileId = null,
             narrativeMinChars = 300,
-            narrativePerspective = null,
-            plotSuggestionPerspective = null,
+            playMode = null,
             rpMarkerMode = null,
         )
 
@@ -320,8 +319,7 @@ class ChatDaoIntegrityTest {
             writingStyleId = null,
             protagonistProfileId = null,
             narrativeMinChars = null,
-            narrativePerspective = null,
-            plotSuggestionPerspective = null,
+            playMode = null,
             rpMarkerMode = null,
         )
     }

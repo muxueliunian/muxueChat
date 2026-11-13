@@ -9,8 +9,7 @@ import com.muxuechat.domain.model.RoleCardDraft
 import com.muxuechat.domain.model.RpMarkerMode
 import com.muxuechat.domain.model.RpEntryOwner
 import com.muxuechat.domain.model.RpMetricSnapshot
-import com.muxuechat.domain.model.RpNarrativePerspective
-import com.muxuechat.domain.model.RpPlotSuggestionPerspective
+import com.muxuechat.domain.model.RpPlayMode
 import com.muxuechat.domain.model.RpSettingKind
 import com.muxuechat.domain.model.RpSettingRef
 import com.muxuechat.domain.model.RpStatusPanel
@@ -166,8 +165,7 @@ interface RpRepository {
         writingStyleId: String?,
         protagonistProfileId: String?,
         narrativeMinChars: Int? = null,
-        narrativePerspective: RpNarrativePerspective? = null,
-        plotSuggestionPerspective: RpPlotSuggestionPerspective? = null,
+        playMode: RpPlayMode? = null,
         rpMarkerMode: RpMarkerMode? = null,
     )
 }

@@ -28,7 +28,7 @@ import com.muxuechat.presentation.theme.MinTouchTarget
 import com.muxuechat.presentation.theme.Spacing
 import java.util.UUID
 
-/** 名字可以为空（表示玩家本人），列表与对话框里需要一个能看的名字（§9 RP-2 第 1 条）。 */
+/** 名字可以为空，列表与对话框里需要一个能看的名字（§9 RP-2 第 1 条）。 */
 fun ProtagonistProfile.displayName(): String = name.ifBlank { "未命名主角" }
 
 /**
@@ -116,7 +116,7 @@ fun ProtagonistEditorSheet(
             modifier = Modifier.padding(top = Spacing.Content, bottom = Spacing.Tight),
         )
         Text(
-            text = "主角是玩家控制的人物，会写入 RP prompt，并作为剧情推进建议的依据。名称留空表示玩家本人。",
+            text = "主角是与角色卡人物对戏的另一位主要人物，会写入 RP prompt。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -143,7 +143,7 @@ fun ProtagonistEditorSheet(
             value = description,
             onValueChange = { description = it },
             label = { Text("主角简介") },
-            placeholder = { Text("玩家控制的主角是谁，和角色是什么关系") },
+            placeholder = { Text("主角是谁，和角色是什么关系") },
             minLines = 2,
             maxLines = 5,
             modifier = Modifier.fillMaxWidth(),

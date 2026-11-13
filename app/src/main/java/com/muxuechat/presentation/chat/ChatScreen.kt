@@ -66,8 +66,7 @@ import com.muxuechat.domain.model.RoleCard
 import com.muxuechat.domain.model.RoleCardDraft
 import com.muxuechat.domain.model.RpEntry
 import com.muxuechat.domain.model.RpMarkerMode
-import com.muxuechat.domain.model.RpNarrativePerspective
-import com.muxuechat.domain.model.RpPlotSuggestionPerspective
+import com.muxuechat.domain.model.RpPlayMode
 import com.muxuechat.domain.model.WorldSetting
 import com.muxuechat.domain.model.WorldSettingDraft
 import com.muxuechat.domain.model.WritingStyleProfile
@@ -119,8 +118,7 @@ fun ChatScreen(
         protagonistProfileId: String?,
         supportingCharacterIds: List<String>?,
         narrativeMinChars: Int,
-        narrativePerspective: RpNarrativePerspective,
-        plotSuggestionPerspective: RpPlotSuggestionPerspective,
+        playMode: RpPlayMode,
         rpMarkerMode: RpMarkerMode,
     ) -> Unit,
     onSaveRoleCard: (id: String?, draft: RoleCardDraft) -> Unit,
@@ -548,12 +546,7 @@ fun ChatScreen(
             initialProtagonistProfileId = state.activeRpSettings?.protagonistProfileId,
             initialSupportingCharacterIds = state.activeSupportingCharacterIds,
             initialNarrativeMinChars = state.activeRpSettings?.narrativeMinChars ?: 0,
-            initialNarrativePerspective = state.activeRpSettings
-                ?.narrativePerspective
-                ?: RpNarrativePerspective.DEFAULT,
-            initialPlotSuggestionPerspective = state.activeRpSettings
-                ?.plotSuggestionPerspective
-                ?: RpPlotSuggestionPerspective.DEFAULT,
+            initialPlayMode = state.activeRpSettings?.playMode ?: RpPlayMode.DEFAULT,
             initialRpMarkerMode = state.activeRpSettings?.rpMarkerMode ?: RpMarkerMode.DEFAULT,
             draftRpEnabled = draft.isRpEnabled,
             draftRoleCardId = draft.roleCardId,
@@ -562,8 +555,7 @@ fun ChatScreen(
             draftProtagonistProfileId = draft.protagonistProfileId,
             draftSupportingCharacterIds = draft.supportingCharacterIds,
             draftNarrativeMinCharsText = draft.narrativeMinCharsText,
-            draftNarrativePerspective = draft.narrativePerspective,
-            draftPlotSuggestionPerspective = draft.plotSuggestionPerspective,
+            draftPlayMode = draft.playMode,
             draftRpMarkerMode = draft.rpMarkerMode,
             showRpMarkerOption = state.settings.usesDeepSeekParameters,
             isRpMarkerAvailable = rpMarkerAvailability.isAvailable,
@@ -609,11 +601,8 @@ fun ChatScreen(
             onDraftNarrativeMinCharsTextChange = {
                 rpSettingsDraft = draft.copy(narrativeMinCharsText = it)
             },
-            onDraftNarrativePerspectiveChange = {
-                rpSettingsDraft = draft.copy(narrativePerspective = it)
-            },
-            onDraftPlotSuggestionPerspectiveChange = {
-                rpSettingsDraft = draft.copy(plotSuggestionPerspective = it)
+            onDraftPlayModeChange = {
+                rpSettingsDraft = draft.copy(playMode = it)
             },
             onDraftRpMarkerModeChange = {
                 rpSettingsDraft = draft.copy(rpMarkerMode = it)
@@ -625,8 +614,7 @@ fun ChatScreen(
                     protagonistProfileId,
                     supportingCharacterIds,
                     narrativeMinChars,
-                    narrativePerspective,
-                    plotSuggestionPerspective,
+                    playMode,
                     rpMarkerMode ->
                 onUpdateRpSettings(
                     enabled,
@@ -636,8 +624,7 @@ fun ChatScreen(
                     protagonistProfileId,
                     supportingCharacterIds,
                     narrativeMinChars,
-                    narrativePerspective,
-                    plotSuggestionPerspective,
+                    playMode,
                     rpMarkerMode,
                 )
                 rpSheetVisible = false
@@ -1015,8 +1002,7 @@ internal data class RpSettingsDraft(
     /** 勾选的配角，顺序即 prompt 里的顺序。 */
     val supportingCharacterIds: List<String>,
     val narrativeMinCharsText: String,
-    val narrativePerspective: RpNarrativePerspective,
-    val plotSuggestionPerspective: RpPlotSuggestionPerspective,
+    val playMode: RpPlayMode,
     val rpMarkerMode: RpMarkerMode,
 ) {
     companion object {
@@ -1036,12 +1022,7 @@ internal data class RpSettingsDraft(
                 ?.takeIf { it > 0 }
                 ?.toString()
                 .orEmpty(),
-            narrativePerspective = state.activeRpSettings
-                ?.narrativePerspective
-                ?: RpNarrativePerspective.DEFAULT,
-            plotSuggestionPerspective = state.activeRpSettings
-                ?.plotSuggestionPerspective
-                ?: RpPlotSuggestionPerspective.DEFAULT,
+            playMode = state.activeRpSettings?.playMode ?: RpPlayMode.DEFAULT,
             rpMarkerMode = state.activeRpSettings?.rpMarkerMode ?: RpMarkerMode.DEFAULT,
         )
     }
