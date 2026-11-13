@@ -86,6 +86,8 @@ fun ModelPickerSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by rememberSaveable { mutableStateOf("") }
+    // 用户点了「显示全部」的供应商；面板关闭即复位，下次打开仍先看常用模型。
+    var expandedProviderIds by remember { mutableStateOf(emptySet<String>()) }
     val listState = rememberLazyListState()
     val directory = settings.deepSeekModelDirectory
     // 刷新在 ViewModel 层全局串行：任一供应商刷新期间，其他入口点了会被静默忽略。
@@ -170,8 +172,13 @@ fun ModelPickerSheet(
                 settings.customProviders.forEach { provider ->
                     val isActiveProvider = settings.isCustomProvider &&
                         settings.activeCustomProvider?.id == provider.id
+                    // 搜索是明确的找模型意图，始终搜全部；否则勾选过常用模型的供应商只列常用。
+                    val showAll = query.isNotBlank() || provider.id in expandedProviderIds
+                    val listed = provider.pickerModelIds(showAll)
+                    // 勾选项不一定都在最近一次拉取的列表里，按「列表里有、面板没列」计数才准。
+                    val hiddenByFilter = provider.models.count { it !in listed }
                     val providerWindow = ModelListWindow.of(
-                        all = provider.visibleModelIds(),
+                        all = listed,
                         pinnedIds = listOfNotNull(
                             provider.selectedModel.takeIf { it.isNotBlank() && isActiveProvider },
                         ),
@@ -203,9 +210,7 @@ fun ModelPickerSheet(
                                     ModelNoteTone.CAUTION,
                                 )
                             }
-                            notes += ModelNotes.customProviderNotes(
-                                configuredWindowTokens = provider.modelContextWindows[model],
-                            )
+                            notes += ModelNotes.customProviderNotes(provider, model)
                             notes
                         },
                         isSelected = { model ->
@@ -214,6 +219,16 @@ fun ModelPickerSheet(
                         onSelect = { model ->
                             onSelectCustomProviderModel(provider.id, model)
                             onDismiss()
+                        },
+                        footer = when {
+                            hiddenByFilter > 0 -> FilterToggle("显示全部（另有 $hiddenByFilter 个）") {
+                                expandedProviderIds = expandedProviderIds + provider.id
+                            }
+                            query.isBlank() && provider.enabledModels.isNotEmpty() &&
+                                provider.id in expandedProviderIds -> FilterToggle("只看常用") {
+                                expandedProviderIds = expandedProviderIds - provider.id
+                            }
+                            else -> null
                         },
                     )
                 }
@@ -252,7 +267,7 @@ fun ModelPickerSheet(
  * 面板已完全展开，再收到向上的拖动/甩动只会触发它自己的越界回弹，与列表的回弹互相拉扯，
  * 整个面板上下抽动（2026-11-01 真机录屏）。向下的余量照常交给面板，列表在顶部时仍可下拉关闭。
  */
-private val BlockUpwardOverscrollToSheet = object : NestedScrollConnection {
+internal val BlockUpwardOverscrollToSheet = object : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
         if (available.y < 0f) Offset(0f, available.y) else Offset.Zero
 
@@ -260,11 +275,8 @@ private val BlockUpwardOverscrollToSheet = object : NestedScrollConnection {
         if (available.y < 0f) Velocity(0f, available.y) else Velocity.Zero
 }
 
-/** 选中的模型未必在最近一次拉取的列表里；它必须仍然出现，否则用户会以为自己的选择丢了。 */
-private fun CustomProvider.visibleModelIds(): List<String> {
-    val selected = selectedModel.trim()
-    return if (selected.isNotEmpty() && selected !in models) models + selected else models
-}
+/** 分组末尾的「显示全部 / 只看常用」切换。 */
+private class FilterToggle(val label: String, val onClick: () -> Unit)
 
 /**
  * 一个供应商分组。
@@ -283,6 +295,7 @@ private fun LazyListScope.providerGroup(
     notesFor: (String) -> List<ModelNote>,
     isSelected: (String) -> Boolean,
     onSelect: (String) -> Unit,
+    footer: FilterToggle? = null,
 ) {
     item(key = "$key-header") {
         ProviderGroupHeader(
@@ -322,6 +335,13 @@ private fun LazyListScope.providerGroup(
     if (window.hiddenCount > 0) {
         item(key = "$key-truncated") {
             TruncatedListHint(hiddenCount = window.hiddenCount, isFiltered = window.isFiltered)
+        }
+    }
+    footer?.let { toggle ->
+        item(key = "$key-filter") {
+            TextButton(onClick = toggle.onClick, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+                Text(toggle.label)
+            }
         }
     }
 }

@@ -71,6 +71,8 @@ private data class CustomProviderDto(
     val conversationHeaderName: String = "",
     /** 仅 google_oauth 供应商使用；项目 ID 不是凭据，可以进 DataStore。 */
     val googleProjectId: String = "",
+    /** 旧 JSON 缺字段时为空表，等价于「未筛选，聊天面板列出全部」。 */
+    val enabledModels: List<String> = emptyList(),
 )
 
 /**
@@ -298,6 +300,7 @@ class SettingsDataStore internal constructor(
                     outputTokenField = OpenAiOutputTokenField.fromStorage(dto.outputTokenField),
                     conversationHeaderName = dto.conversationHeaderName,
                     googleProjectId = dto.googleProjectId,
+                    enabledModels = dto.enabledModels,
                 )
             }
         }.onFailure { error ->
@@ -423,6 +426,7 @@ class SettingsDataStore internal constructor(
                         outputTokenField = provider.outputTokenField.storageValue,
                         conversationHeaderName = provider.conversationHeaderName,
                         googleProjectId = provider.googleProjectId,
+                        enabledModels = provider.enabledModels,
                     )
                 },
             )

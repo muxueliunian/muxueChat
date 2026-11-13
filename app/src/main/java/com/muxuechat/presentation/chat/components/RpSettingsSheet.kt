@@ -23,6 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.muxuechat.presentation.common.components.ModelSearchField
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
@@ -167,8 +174,16 @@ fun RpSettingsSheet(
         effectiveDraftRpMarkerMode != initialRpMarkerMode
 
     val guardedDismiss = rememberGuardedDismiss(hasChanges, onDismiss)
+    // 主页只列五类绑定的当前值；点一行进入该类的选择列表（ROADMAP UI-2）。选世界观不必滚过全部角色。
+    var page by rememberSaveable { mutableStateOf<RpBindingPage?>(null) }
+    var query by rememberSaveable(page) { mutableStateOf("") }
+    // 子页里按返回或点遮罩先回到主页；草稿始终保留，取消整份草稿才走未保存确认。
+    val sheetDismiss = { if (page != null) page = null else guardedDismiss() }
+    fun matches(vararg texts: String): Boolean =
+        query.isBlank() || texts.any { it.contains(query.trim(), ignoreCase = true) }
+
     EditorSheet(
-        onDismiss = guardedDismiss,
+        onDismiss = sheetDismiss,
         actions = {
             SheetActions(
                 canSave = hasChanges,
@@ -191,127 +206,234 @@ fun RpSettingsSheet(
 
         },
     ) {
-            SheetHeader()
+        when (val current = page) {
+            null -> {
+                SheetHeader()
 
-            RpToggleRow(
-                isRpEnabled = draftRpEnabled,
-                onToggleRp = onDraftRpEnabledChange,
-            )
+                RpToggleRow(
+                    isRpEnabled = draftRpEnabled,
+                    onToggleRp = onDraftRpEnabledChange,
+                )
 
-            SectionTitle(
-                icon = Icons.Outlined.TheaterComedy,
-                title = "角色卡",
-            )
-            RoleCardSection(
-                roleCards = roleCards,
-                selectedId = draftRoleCardId,
-                isRpEnabled = draftRpEnabled,
-                onSelect = onDraftRoleCardIdChange,
-                onCreate = onCreateRoleCard,
-                onEdit = onEditRoleCard,
-                onDelete = onDeleteRoleCard,
-            )
+                Column {
+                    BindingSummaryRow(
+                        icon = Icons.Outlined.TheaterComedy,
+                        title = "角色卡",
+                        value = roleCards.firstOrNull { it.id == draftRoleCardId }?.name?.ifBlank { "未命名角色" } ?: "未绑定",
+                        onClick = { page = RpBindingPage.ROLE_CARD },
+                    )
+                    BindingSummaryRow(
+                        icon = Icons.Outlined.Person,
+                        title = "主角档案",
+                        value = protagonistProfiles.firstOrNull { it.id == draftProtagonistProfileId }?.displayName() ?: "未绑定",
+                        onClick = { page = RpBindingPage.PROTAGONIST },
+                    )
+                    BindingSummaryRow(
+                        icon = Icons.Outlined.Groups,
+                        title = "配角",
+                        value = supportingCharacters
+                            .filter { it.id in draftSupportingCharacterIds }
+                            .sortedBy { draftSupportingCharacterIds.indexOf(it.id) }
+                            .joinToString("、") { it.name.ifBlank { "未命名配角" } }
+                            .ifBlank { "未选择" },
+                        onClick = { page = RpBindingPage.SUPPORTING },
+                    )
+                    BindingSummaryRow(
+                        icon = Icons.Outlined.Public,
+                        title = "世界观",
+                        value = worldSettings.firstOrNull { it.id == draftWorldSettingId }?.title?.ifBlank { "未命名世界观" } ?: "未绑定",
+                        onClick = { page = RpBindingPage.WORLD },
+                    )
+                    BindingSummaryRow(
+                        icon = Icons.Outlined.EditNote,
+                        title = "文风",
+                        value = writingStyles.firstOrNull { it.id == draftWritingStyleId }?.name?.ifBlank { "未命名文风" } ?: "未绑定",
+                        onClick = { page = RpBindingPage.STYLE },
+                    )
+                }
+                metricSyncContent()
 
-            SectionTitle(
-                icon = Icons.Outlined.Person,
-                title = "主角档案",
-            )
-            ProtagonistProfileSection(
-                profiles = protagonistProfiles,
-                usage = protagonistProfileUsage,
-                selectedId = draftProtagonistProfileId,
-                isRpEnabled = draftRpEnabled,
-                onSelect = onDraftProtagonistProfileIdChange,
-                onCreate = onCreateProtagonist,
-                onEdit = onEditProtagonist,
-                onDelete = onDeleteProtagonist,
-            )
-            metricSyncContent()
-
-            SectionTitle(
-                icon = Icons.Outlined.Groups,
-                title = "配角",
-            )
-            RpSupportingCharacterSection(
-                characters = supportingCharacters,
-                usage = supportingCharacterUsage,
-                selectedIds = draftSupportingCharacterIds,
-                isRpEnabled = draftRpEnabled,
-                draftPlan = draftContextPlan,
-                onSelectedIdsChange = onDraftSupportingCharacterIdsChange,
-                onCreate = onCreateSupportingCharacter,
-                onEdit = onEditSupportingCharacter,
-            )
-
-            SectionTitle(
-                icon = Icons.Outlined.EditNote,
-                title = "剧情正文",
-            )
-            NarrativeRequirementSection(
-                minCharsText = draftNarrativeMinCharsText,
-                onMinCharsTextChange = onDraftNarrativeMinCharsTextChange,
-            )
-
-            SectionTitle(
-                icon = Icons.Outlined.EditNote,
-                title = "正文叙事视角",
-            )
-            NarrativePerspectiveSection(
-                selected = draftNarrativePerspective,
-                onSelect = onDraftNarrativePerspectiveChange,
-            )
-
-            SectionTitle(
-                icon = Icons.Outlined.TheaterComedy,
-                title = "剧情推进建议",
-            )
-            PlotSuggestionPerspectiveSection(
-                selected = draftPlotSuggestionPerspective,
-                onSelect = onDraftPlotSuggestionPerspectiveChange,
-            )
-
-            if (showRpMarkerOption) {
                 SectionTitle(
-                    icon = Icons.Outlined.Public,
-                    title = "DeepSeek Marker",
+                    icon = Icons.Outlined.EditNote,
+                    title = "剧情正文",
                 )
-                RpMarkerModeSection(
-                    selected = effectiveDraftRpMarkerMode,
-                    isMarkerAvailable = isRpMarkerAvailable,
-                    unavailableReason = rpMarkerUnavailableReason,
-                    onSelect = onDraftRpMarkerModeChange,
+                NarrativeRequirementSection(
+                    minCharsText = draftNarrativeMinCharsText,
+                    onMinCharsTextChange = onDraftNarrativeMinCharsTextChange,
                 )
+
+                SectionTitle(
+                    icon = Icons.Outlined.EditNote,
+                    title = "正文叙事视角",
+                )
+                NarrativePerspectiveSection(
+                    selected = draftNarrativePerspective,
+                    onSelect = onDraftNarrativePerspectiveChange,
+                )
+
+                SectionTitle(
+                    icon = Icons.Outlined.TheaterComedy,
+                    title = "剧情推进建议",
+                )
+                PlotSuggestionPerspectiveSection(
+                    selected = draftPlotSuggestionPerspective,
+                    onSelect = onDraftPlotSuggestionPerspectiveChange,
+                )
+
+                if (showRpMarkerOption) {
+                    SectionTitle(
+                        icon = Icons.Outlined.Public,
+                        title = "DeepSeek Marker",
+                    )
+                    RpMarkerModeSection(
+                        selected = effectiveDraftRpMarkerMode,
+                        isMarkerAvailable = isRpMarkerAvailable,
+                        unavailableReason = rpMarkerUnavailableReason,
+                        onSelect = onDraftRpMarkerModeChange,
+                    )
+                }
             }
 
-            SectionTitle(
-                icon = Icons.Outlined.Public,
-                title = "世界观",
-            )
-            WorldSettingSection(
-                worldSettings = worldSettings,
-                selectedId = draftWorldSettingId,
-                isRpEnabled = draftRpEnabled,
-                onSelect = onDraftWorldSettingIdChange,
-                onCreate = onCreateWorldSetting,
-                onEdit = onEditWorldSetting,
-                onDelete = onDeleteWorldSetting,
-            )
+            else -> {
+                val total = when (current) {
+                    RpBindingPage.ROLE_CARD -> roleCards.size
+                    RpBindingPage.PROTAGONIST -> protagonistProfiles.size
+                    RpBindingPage.SUPPORTING -> supportingCharacters.size
+                    RpBindingPage.WORLD -> worldSettings.size
+                    RpBindingPage.STYLE -> writingStyles.size
+                }
+                SubPageHeader(title = current.title, onBack = { page = null })
+                if (total > SEARCH_THRESHOLD) {
+                    ModelSearchField(value = query, onValueChange = { query = it }, label = "搜索${current.title}")
+                }
+                when (current) {
+                    RpBindingPage.ROLE_CARD -> RoleCardSection(
+                        roleCards = roleCards.filter { matches(it.name, it.description) },
+                        selectedId = draftRoleCardId,
+                        isRpEnabled = draftRpEnabled,
+                        onSelect = onDraftRoleCardIdChange,
+                        onCreate = onCreateRoleCard,
+                        onEdit = onEditRoleCard,
+                        onDelete = onDeleteRoleCard,
+                    )
+                    RpBindingPage.PROTAGONIST -> ProtagonistProfileSection(
+                        profiles = protagonistProfiles.filter { matches(it.name, it.description) },
+                        usage = protagonistProfileUsage,
+                        selectedId = draftProtagonistProfileId,
+                        isRpEnabled = draftRpEnabled,
+                        onSelect = onDraftProtagonistProfileIdChange,
+                        onCreate = onCreateProtagonist,
+                        onEdit = onEditProtagonist,
+                        onDelete = onDeleteProtagonist,
+                    )
+                    // 配角保留已选顺序、重排、数量和预算提示，搜索时已选的始终列出，避免搜索把已选项「藏掉」。
+                    RpBindingPage.SUPPORTING -> RpSupportingCharacterSection(
+                        characters = supportingCharacters.filter {
+                            it.id in draftSupportingCharacterIds || matches(it.name, it.description)
+                        },
+                        usage = supportingCharacterUsage,
+                        selectedIds = draftSupportingCharacterIds,
+                        isRpEnabled = draftRpEnabled,
+                        draftPlan = draftContextPlan,
+                        onSelectedIdsChange = onDraftSupportingCharacterIdsChange,
+                        onCreate = onCreateSupportingCharacter,
+                        onEdit = onEditSupportingCharacter,
+                    )
+                    RpBindingPage.WORLD -> WorldSettingSection(
+                        worldSettings = worldSettings.filter { matches(it.title, it.content) },
+                        selectedId = draftWorldSettingId,
+                        isRpEnabled = draftRpEnabled,
+                        onSelect = onDraftWorldSettingIdChange,
+                        onCreate = onCreateWorldSetting,
+                        onEdit = onEditWorldSetting,
+                        onDelete = onDeleteWorldSetting,
+                    )
+                    RpBindingPage.STYLE -> WritingStyleSection(
+                        writingStyles = writingStyles.filter { matches(it.name, it.content) },
+                        selectedId = draftWritingStyleId,
+                        isRpEnabled = draftRpEnabled,
+                        onSelect = onDraftWritingStyleIdChange,
+                        onCreate = onCreateWritingStyle,
+                        onEdit = onEditWritingStyle,
+                        onDelete = onDeleteWritingStyle,
+                    )
+                }
+            }
+        }
+    }
+}
 
-            SectionTitle(
-                icon = Icons.Outlined.EditNote,
-                title = "文风",
-            )
-            WritingStyleSection(
-                writingStyles = writingStyles,
-                selectedId = draftWritingStyleId,
-                isRpEnabled = draftRpEnabled,
-                onSelect = onDraftWritingStyleIdChange,
-                onCreate = onCreateWritingStyle,
-                onEdit = onEditWritingStyle,
-                onDelete = onDeleteWritingStyle,
-            )
+private enum class RpBindingPage(val title: String) {
+    ROLE_CARD("角色卡"),
+    PROTAGONIST("主角档案"),
+    SUPPORTING("配角"),
+    WORLD("世界观"),
+    STYLE("文风"),
+}
 
+/** 超过这个数量才显示搜索框；几项的列表一眼就能看完。 */
+private const val SEARCH_THRESHOLD = 6
 
+/** 主页上的一类绑定：标题 + 当前值，点进去选。 */
+@Composable
+private fun BindingSummaryRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    value: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = "选择$title", onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SubPageHeader(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = "返回 RP 设置",
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 4.dp),
+        )
     }
 }
 
@@ -349,7 +471,7 @@ private fun SheetHeader() {
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = "为当前会话绑定角色卡、主角与世界观。点击保存后应用到当前会话，下一次发送消息时生效。",
+            text = "保存后从下一次发送生效。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),

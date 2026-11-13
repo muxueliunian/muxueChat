@@ -1,10 +1,10 @@
 package com.muxuechat.presentation.chat.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.TheaterComedy
 import androidx.compose.material3.Button
@@ -35,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,7 +51,13 @@ import com.muxuechat.presentation.theme.Corner
 import com.muxuechat.presentation.theme.MinTouchTarget
 import com.muxuechat.presentation.theme.Spacing
 
-/** 仅展示会话快照并提交单项修正；状态条归属只认快照登记，不猜线上名称前缀。 */
+/**
+ * 仅展示会话快照并提交单项修正；状态条归属只认快照登记，不猜线上名称前缀。
+ *
+ * 聊天页顶部只占一条两行摘要（ROADMAP UI-1）：完整状态在可滚动的底部面板里看和改，
+ * 角色与主角各有八项时也不会把消息列表挤掉，关掉面板后阅读位置不变。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RpStatusPanelCard(
     panel: RpStatusPanel,
@@ -62,7 +68,7 @@ fun RpStatusPanelCard(
     editingEnabled: Boolean = true,
     disabledReason: String? = null,
 ) {
-    var expanded by rememberSaveable(panel.conversationId) { mutableStateOf(false) }
+    var detailsVisible by rememberSaveable(panel.conversationId) { mutableStateOf(false) }
     var selectedOwner by rememberSaveable(panel.conversationId) { mutableStateOf<String?>(null) }
     var selectedEntryId by rememberSaveable(panel.conversationId) { mutableStateOf("") }
     var selectedWireName by rememberSaveable(panel.conversationId) { mutableStateOf("") }
@@ -86,7 +92,7 @@ fun RpStatusPanelCard(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
-                .clickable(onClickLabel = if (expanded) "折叠状态面板" else "展开状态面板") { expanded = !expanded }
+                .clickable(onClickLabel = "查看全部状态") { detailsVisible = true }
                 .defaultMinSize(minHeight = MinTouchTarget)
                 .padding(horizontal = Spacing.Medium, vertical = Spacing.Small),
         ) {
@@ -103,7 +109,9 @@ fun RpStatusPanelCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = scene.ifBlank { relationship }
+                val subtitle = listOf(scene.ifBlank { relationship }, metricSummary(resolvedRows))
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
                 if (subtitle.isNotBlank()) {
                     Text(
                         text = subtitle,
@@ -115,20 +123,31 @@ fun RpStatusPanelCard(
                 }
             }
             Icon(
-                imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                imageVector = Icons.Outlined.ExpandMore,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+    }
+
+    if (detailsVisible) {
+        ModalBottomSheet(
+            onDismissRequest = { detailsVisible = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
         ) {
             Column(
-                Modifier.fillMaxWidth().padding(start = Spacing.Medium, end = Spacing.Medium, bottom = Spacing.Medium),
+                Modifier.fillMaxWidth()
+                    // 滑到底的余量不交给面板，否则两边回弹互相拉扯（ModelPickerSheet 2026-11-01 真机问题）。
+                    .nestedScroll(BlockUpwardOverscrollToSheet)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = Spacing.Content, end = Spacing.Content, bottom = Spacing.Section),
                 verticalArrangement = Arrangement.spacedBy(Spacing.Small),
             ) {
+                Text(
+                    text = roleCardName?.takeIf { it.isNotBlank() }?.let { "状态 · $it" } ?: "状态",
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 if (scene.isNotBlank()) LabeledText("场景", scene)
                 if (relationship.isNotBlank()) LabeledText("关系", relationship)
                 if (!editingEnabled) {
@@ -204,6 +223,17 @@ fun RpStatusPanelCard(
             },
         )
     }
+}
+
+/**
+ * 摘要行里的前三项数值，例如「好感 62 · 体力 80」；更多的在详情面板里。
+ * 名称只用快照登记的显示名，没有唯一定义的条目照原样显示，不从线上名称里拆前缀。
+ */
+private fun metricSummary(rows: List<Pair<RpMetric, RpMetricSnapshot?>>): String {
+    val shown = rows.take(3).joinToString(" · ") { (metric, definition) ->
+        "${definition?.displayName ?: metric.name} ${metric.value}"
+    }
+    return if (rows.size > 3) "$shown 等 ${rows.size} 项" else shown
 }
 
 @Composable

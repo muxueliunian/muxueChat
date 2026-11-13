@@ -135,13 +135,9 @@ class SettingsRepositoryImpl(
                 } else {
                     current.customProviders + provider
                 }
-                current.copy(
-                    customProviders = updated,
-                    // 新建的供应商立即成为当前选中项并接管路由：用户刚添加它就是为了配置和使用，
-                    // 否则设置页不会展开它的编辑区，还要再点一次才能填 Key。
-                    activeCustomProviderId = if (existing) current.activeCustomProviderId else provider.id,
-                    provider = if (existing) current.provider else ChatProviderId.CUSTOM_OPENAI,
-                )
+                // 配置与使用分开（AGENT.md §9）：新建的供应商还没有 Key、登录或模型，不能接管聊天路由。
+                // 设置页添加后会直接打开它的配置页；要用它，在聊天页的模型面板里选它的模型。
+                current.copy(customProviders = updated)
             }
         }
     }

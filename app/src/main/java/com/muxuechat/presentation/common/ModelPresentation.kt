@@ -1,6 +1,8 @@
 package com.muxuechat.presentation.common
 
 import com.muxuechat.domain.context.ModelContextCatalog
+import com.muxuechat.domain.model.ChatProviderId
+import com.muxuechat.domain.model.CustomProvider
 import com.muxuechat.domain.model.DeepSeekModelDirectory
 import com.muxuechat.domain.model.DeepSeekModelDirectorySource
 import com.muxuechat.domain.model.DeepSeekModels
@@ -69,10 +71,20 @@ object ModelNotes {
     /**
      * 自定义供应商模型行的标注。
      *
-     * 上游是谁与 App 无关，因此这里只有「有没有手填窗口」这一件事可说。
+     * API Key 型供应商背后是谁与 App 无关，只有「有没有手填窗口」可说；Google Vertex 供应商另外认
+     * 已核实的内置上限表，与 [ModelContextCatalog.resolve] 走同一个入口，模型面板和上下文预算才不会说两套话。
      */
-    fun customProviderNotes(configuredWindowTokens: Long?): List<ModelNote> =
-        listOf(windowNote(configuredWindowTokens = configuredWindowTokens, builtInWindowTokens = null))
+    fun customProviderNotes(provider: CustomProvider, modelId: String): List<ModelNote> =
+        listOf(
+            windowNote(
+                configuredWindowTokens = provider.modelContextWindows[modelId],
+                builtInWindowTokens = ModelContextCatalog.builtInContextWindow(
+                    ChatProviderId.CUSTOM_OPENAI,
+                    modelId,
+                    provider,
+                ),
+            ),
+        )
 
     private fun windowNote(
         configuredWindowTokens: Long?,
@@ -89,7 +101,9 @@ object ModelNotes {
         else -> ModelNote(
             "$UNKNOWN_WINDOW_PREFIX，暂按 " +
                 "${formatCompactTokens(ModelContextCatalog.FALLBACK_CONTEXT_TOKENS)} 回退值计算",
-            ModelNoteTone.CAUTION,
+            // 未知窗口是自定义供应商的常态（Vertex 目录里多数是非聊天模型），每行都标红只会变成噪声
+            // （用户 2026-11-14 确认）。设置页仍写出这句；真正发送时的回退由上下文面板说明。
+            ModelNoteTone.NEUTRAL,
         )
     }
 }

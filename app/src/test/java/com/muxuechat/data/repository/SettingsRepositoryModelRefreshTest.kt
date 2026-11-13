@@ -247,6 +247,45 @@ class SettingsRepositoryModelRefreshTest {
         assertEquals("google/my-tuned-model", settingsDataStore.settings.first().customProviders.single().selectedModel)
     }
 
+    /** 配置与使用分开：新建的供应商还没有 Key 与模型，不能接管聊天路由。 */
+    @Test
+    fun addingProvider_doesNotSwitchChatAwayFromCurrentService() = runBlocking {
+        val repository = repository()
+        val before = settingsDataStore.settings.first()
+
+        repository.upsertCustomProvider(
+            CustomProvider(id = "new-one", name = "新服务", baseUrl = "https://example.test/v1").normalized(),
+        )
+
+        val after = settingsDataStore.settings.first()
+        assertEquals(before.provider, after.provider)
+        assertEquals(before.activeModel, after.activeModel)
+        assertTrue(after.customProviders.any { it.id == "new-one" })
+    }
+
+    /** 常用模型只由用户勾选：刷新既不清掉、也不按名字自动补勾，哪怕上游这次没列出它。 */
+    @Test
+    fun refresh_keepsUserEnabledModelsUntouched() = runBlocking {
+        seedGoogle(selectedModel = CustomProvider.GOOGLE_DEFAULT_MODEL)
+        settingsDataStore.updateSettings { settings ->
+            settings.copy(
+                customProviders = settings.customProviders.map {
+                    it.copy(enabledModels = listOf(CustomProvider.GOOGLE_DEFAULT_MODEL, "google/gemini-4-carbon"))
+                },
+            )
+        }
+        val repository = repository(
+            googleCatalog = FakeGoogleCatalog { listOf("google/gemini-3.8-flash", CustomProvider.GOOGLE_DEFAULT_MODEL) },
+        )
+
+        repository.refreshProviderModels(GOOGLE_ID)
+
+        assertEquals(
+            listOf(CustomProvider.GOOGLE_DEFAULT_MODEL, "google/gemini-4-carbon"),
+            settingsDataStore.settings.first().customProviders.single().enabledModels,
+        )
+    }
+
     @Test
     fun googleRefresh_providerDeletedDuringRequest_discardsResult() = runBlocking {
         seedGoogle(selectedModel = CustomProvider.GOOGLE_DEFAULT_MODEL)

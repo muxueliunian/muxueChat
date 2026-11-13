@@ -122,15 +122,12 @@ fun ContextCapacitySection(
 ) {
     SettingsSection(
         title = "预算计算方式",
-        description = "上下文占用按模型真实 token 窗口计算：先取窗口的 " +
-            "${ModelContextSpec.SAFETY_WINDOW_PERCENT}% 作为安全窗口，" +
-            "再扣掉「最大 Token」的输出预留，剩下的才是可用输入预算。",
+        description = "输入预算 = 窗口 × ${ModelContextSpec.SAFETY_WINDOW_PERCENT}% − 最大 Token。",
     ) {
         SettingsRow(
             title = "成本上限",
             // 百万级窗口下，真正的约束不是装不装得下，而是每轮重发全量历史有多贵。
-            subtitle = "为单轮输入额外设一个 token 上限。关闭时只受模型窗口约束，" +
-                "长会话的费用与首 token 延迟会随历史增长。",
+            subtitle = "为单轮输入额外设一个 token 上限，控制长会话的费用。",
             trailing = {
                 Switch(
                     checked = settings.contextCostCapEnabled,
@@ -188,14 +185,14 @@ private fun DeepSeekContextWindowsSection(
 
     SettingsSection(
         title = "DeepSeek 逐模型窗口",
-        description = "只有需要覆盖内置值时才填。上游调整窗口时不必等一次发版。",
+        description = "只在需要覆盖内置值时填写。",
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
             modifier = Modifier.padding(vertical = Spacing.Small),
         ) {
             MetaLine(text = describeDirectorySource(directory))
-            MetaLine(text = "目录共 ${editorIds.size} 个模型，下面按需展示。")
+            MetaLine(text = "共 ${editorIds.size} 个模型")
             TextButton(onClick = { showOther = !showOther; query = "" }) { Text(if (showOther) "只显示当前模型" else "查找其他模型与已有覆盖") }
             if (showOther) {
                 FilterChip(selected = onlyOverrides, onClick = { onlyOverrides = !onlyOverrides }, label = { Text("只看已有覆盖（${settings.deepSeekModelContextWindows.size}）") })

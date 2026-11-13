@@ -3,6 +3,12 @@ package com.muxuechat.presentation.chat.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +65,7 @@ fun MessageItem(
         ChatRole.USER -> UserMessage(
             message = message,
             editable = !isGenerating && message.status == MessageStatus.COMPLETED,
+            onCopy = onCopy,
             onEditUserMessage = onEditUserMessage,
         )
         ChatRole.ASSISTANT -> AssistantMessage(
@@ -78,12 +85,20 @@ fun MessageItem(
     }
 }
 
+/**
+ * 用户消息气泡。单击不做任何事，长按弹出「复制 / 编辑并重发」：编辑会删掉后续回复，
+ * 不能让滚动时的一次误触就把它打开。
+ */
 @Composable
 private fun UserMessage(
     message: ChatMessage,
     editable: Boolean,
+    onCopy: (String) -> Unit,
     onEditUserMessage: (ChatMessage) -> Unit,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val canCopy = message.content.isNotBlank()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -97,11 +112,13 @@ private fun UserMessage(
                 .widthIn(max = 560.dp)
                 .clip(bubbleShape)
                 .background(MaterialTheme.colorScheme.secondaryContainer)
-                .then(
-                    if (editable) {
-                        Modifier.clickable(onClickLabel = "编辑并重新发送这条消息") { onEditUserMessage(message) }
-                    } else {
-                        Modifier
+                .combinedClickable(
+                    enabled = canCopy || editable,
+                    onClick = {},
+                    onLongClickLabel = "消息操作",
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuExpanded = true
                     },
                 )
                 .padding(horizontal = Spacing.Content, vertical = Spacing.Medium),
@@ -115,6 +132,28 @@ private fun UserMessage(
                         text = message.content,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                if (canCopy) {
+                    DropdownMenuItem(
+                        text = { Text("复制") },
+                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onCopy(message.content)
+                        },
+                    )
+                }
+                if (editable) {
+                    DropdownMenuItem(
+                        text = { Text("编辑并重发") },
+                        leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onEditUserMessage(message)
+                        },
                     )
                 }
             }
@@ -180,22 +219,16 @@ private fun AssistantMessage(
             )
         }
         if (message.status == MessageStatus.FAILED && !message.errorMessage.isNullOrBlank()) {
-            Text(
+            ExpandableNotice(
                 text = "生成失败：${message.errorMessage}",
-                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
             )
         } else if (message.status == MessageStatus.COMPLETED && !message.errorMessage.isNullOrBlank()) {
             // COMPLETED 上的 errorMessage 是历史派生状态失效/状态栏未更新等中性提示，
             // 不能套用红色“生成失败”，但也不能静默隐藏。
-            Text(
+            ExpandableNotice(
                 text = "提示：${message.errorMessage}",
-                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
             )
         } else if (message.status == MessageStatus.CANCELLED) {
             Text(
@@ -204,19 +237,41 @@ private fun AssistantMessage(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (!streaming && canRegenerate && (message.status == MessageStatus.FAILED || message.status == MessageStatus.CANCELLED)) {
+        val interrupted = message.status == MessageStatus.FAILED || message.status == MessageStatus.CANCELLED
+        if (!streaming && canRegenerate && interrupted) {
             TextButton(onClick = onRegenerate, enabled = !isGenerating) { Text("重试这条回复") }
         }
         if (!streaming && !isGenerating && content.isNotBlank()) {
             MessageActionsRow(
                 onCopy = { onCopy(content) },
                 onEdit = onEditAssistantMessage,
-                onRegenerate = if (canRegenerate) onRegenerate else null,
+                // 中断的回复上方已有带文字的「重试这条回复」，这里不再放第二个重试入口。
+                onRegenerate = if (canRegenerate && !interrupted) onRegenerate else null,
                 onRetryRpOptions = if (canRetryRpOptions) onRetryRpOptions else null,
                 isRetryingRpOptions = isRetryingRpOptions,
             )
         }
     }
+}
+
+/** 错误与提示默认三行，被截断时点一下展开全文（文案已在仓库层清理过，不含密钥或上游原文）。 */
+@Composable
+private fun ExpandableNotice(text: String, color: Color) {
+    var expanded by remember(text) { mutableStateOf(false) }
+    var overflowing by remember(text) { mutableStateOf(false) }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = color,
+        maxLines = if (expanded) Int.MAX_VALUE else 3,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (!expanded) overflowing = it.hasVisualOverflow },
+        modifier = if (overflowing || expanded) {
+            Modifier.clickable(onClickLabel = if (expanded) "收起" else "展开全文") { expanded = !expanded }
+        } else {
+            Modifier
+        },
+    )
 }
 
 @Composable

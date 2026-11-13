@@ -62,7 +62,6 @@ fun SystemPromptSection(
     )
     SettingsSection(
         title = "系统提示词",
-        description = "对所有普通会话生效。角色扮演模式下会与角色卡、世界观一起组装。",
     ) {
         Column(modifier = Modifier.padding(vertical = Spacing.Small)) {
             OutlinedTextField(
@@ -290,9 +289,7 @@ private fun ProviderReasoningSection(
 
     SettingsSection(
         title = "思考等级（自由文本）",
-        description = "对应 OpenAI 兼容协议顶层的 reasoning_effort 字段，取值由你的服务决定，" +
-            "App 不做枚举校验。留空则完全不发送该字段。仅用于正文对话，" +
-            "RP 补写与上下文摘要不会发送。",
+        description = "reasoning_effort 字段，留空则不发送。",
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
@@ -453,7 +450,7 @@ fun DisplaySection(
 ) {
     SettingsSection(
         title = "显示大小",
-        description = "在 Android 系统字体大小的基础上叠加，仅影响文字与行距，不会改变图标和按钮尺寸。",
+        description = "叠加在系统字体大小之上，只影响文字。",
     ) {
         ChoiceRow(
             options = DisplayScale.entries.map { ChoiceOption(it, it.label) },

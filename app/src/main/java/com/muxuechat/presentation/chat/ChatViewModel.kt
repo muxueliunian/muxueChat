@@ -932,7 +932,7 @@ class ChatViewModel(
                 settingsRepository.upsertCustomProvider(provider)
             }.onSuccess {
                 transient.update {
-                    it.copy(errorMessage = "已添加并切换到「${provider.displayName}」，请继续保存 API Key")
+                    it.copy(errorMessage = "已添加「${provider.displayName}」，请保存 API Key")
                 }
             }.onFailure { error ->
                 Log.w(TAG, "Adding provider failed: ${error.message}", error)
@@ -961,7 +961,7 @@ class ChatViewModel(
                 settingsRepository.upsertCustomProvider(provider)
             }.onSuccess {
                 transient.update {
-                    it.copy(errorMessage = "已添加并切换到「${CustomProvider.XAI_DEFAULT_NAME}」，请登录 xAI 后获取模型列表")
+                    it.copy(errorMessage = "已添加「${CustomProvider.XAI_DEFAULT_NAME}」，请登录 xAI 后获取模型列表")
                 }
             }.onFailure { error ->
                 Log.w(TAG, "Adding xAI provider failed: ${error.javaClass.simpleName}")
@@ -991,7 +991,7 @@ class ChatViewModel(
                 settingsRepository.upsertCustomProvider(provider)
             }.onSuccess {
                 transient.update {
-                    it.copy(errorMessage = "已添加并切换到「${CustomProvider.GOOGLE_DEFAULT_NAME}」，请填写 GCP 项目 ID 并登录 Google")
+                    it.copy(errorMessage = "已添加「${CustomProvider.GOOGLE_DEFAULT_NAME}」，请填写 GCP 项目 ID 并登录 Google")
                 }
             }.onFailure { error ->
                 Log.w(TAG, "Adding Google provider failed: ${error.javaClass.simpleName}")

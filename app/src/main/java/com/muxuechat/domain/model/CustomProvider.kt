@@ -68,7 +68,7 @@ data class CustomProvider(
      * 标准 `GET /models` 只保证返回 `id`，拿不到 context 长度，而 App 不解析任何厂商私有字段，
      * 所以这里只接受用户逐模型手填（Google Vertex 已核实的模型另有内置值，见 `VertexModelLimitsCatalog`）。
      * 既没有手填也没有内置值的模型会回退到
-     * [ModelContextCatalog.FALLBACK_CONTEXT_TOKENS] 并在 UI 上警告。
+     * [ModelContextCatalog.FALLBACK_CONTEXT_TOKENS]，设置页与上下文面板会注明。
      */
     val modelContextWindows: Map<String, Long> = emptyMap(),
     /**
@@ -86,6 +86,13 @@ data class CustomProvider(
     val conversationHeaderName: String = "",
     /** 仅 [ProviderAuthKind.GOOGLE_OAUTH] 使用：用户填写的 GCP 项目 ID，区域固定 global。 */
     val googleProjectId: String = "",
+    /**
+     * 用户在设置里勾选的常用模型（用户 2026-11-14 批准「拉取列表 ≠ 启用列表」）。
+     *
+     * 空表示没有筛选，聊天面板照旧列出全部；非空时面板默认只列这些。只由用户勾选写入，
+     * `/models` 或 Model Garden 刷新不会增删，也不按名字自动勾选。
+     */
+    val enabledModels: List<String> = emptyList(),
 ) {
     val usesXaiOAuth: Boolean
         get() = authKind == ProviderAuthKind.XAI_OAUTH
@@ -103,6 +110,28 @@ data class CustomProvider(
 
     val displayName: String
         get() = name.ifBlank { baseUrl.hostOrRaw() }
+
+    /**
+     * 聊天面板默认列出的模型：勾选过就只列勾选项，否则列全部；当前选择无论如何都在其中，
+     * 不然用户会以为自己的选择丢了。[showAll] 为 true（用户点了「显示全部」或正在搜索）时忽略勾选。
+     */
+    fun pickerModelIds(showAll: Boolean = false): List<String> {
+        val base = if (showAll || enabledModels.isEmpty()) models else enabledModels
+        val selected = selectedModel.trim()
+        return if (selected.isNotEmpty() && selected !in base) base + selected else base
+    }
+
+    /**
+     * 设置页模型列表要列出的全部 ID：拉取到的模型，加上已勾选但这次刷新没再列出的模型——
+     * 后者若不列出，就再也没有地方取消勾选。
+     */
+    fun settingsModelIds(): List<String> = (models + enabledModels).distinct()
+
+    /** 勾选 / 取消勾选一个模型；返回新的勾选表，保持原有顺序。 */
+    fun toggleEnabled(model: String): List<String> {
+        val id = model.trim()
+        return if (id in enabledModels) enabledModels - id else enabledModels + id
+    }
 
     /**
      * 收敛用户输入：地址非法一律归零，由调用方据 [isConfigured] 拦截，
@@ -132,6 +161,7 @@ data class CustomProvider(
             // 不应把用户手填过的窗口悄悄删掉。只有设置页显式移除模型才删对应项。
             modelContextWindows = ChatSettings.normalizeContextWindows(modelContextWindows),
             conversationHeaderName = if (usesOAuth) "" else ConversationHeaderPolicy.normalize(conversationHeaderName),
+            enabledModels = enabledModels.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
         )
     }
 

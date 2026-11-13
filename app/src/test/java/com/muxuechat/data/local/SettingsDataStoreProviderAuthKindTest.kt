@@ -58,6 +58,24 @@ class SettingsDataStoreProviderAuthKindTest {
 
         assertEquals(ProviderAuthKind.API_KEY, provider.authKind)
         assertEquals("http://10.0.0.2:8317/v1", provider.baseUrl)
+        // 旧数据没有常用模型字段：等价于不筛选，聊天面板照旧列出全部。
+        assertEquals(emptyList<String>(), provider.enabledModels)
+    }
+
+    @Test
+    fun enabledModels_roundTrip() = runBlocking {
+        store.updateSettings {
+            it.copy(
+                customProviders = listOf(
+                    CustomProvider(
+                        id = "p1", name = "X", baseUrl = "https://a.example/v1", selectedModel = "m",
+                        models = listOf("m", "n", "o"), enabledModels = listOf("n", "m"),
+                    ),
+                ),
+            )
+        }
+
+        assertEquals(listOf("n", "m"), store.settings.first().customProviders.single().enabledModels)
     }
 
     @Test

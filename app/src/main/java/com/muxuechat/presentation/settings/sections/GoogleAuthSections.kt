@@ -50,11 +50,10 @@ fun GoogleAuthSection(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error,
         )
-        MetaLine("App 不保存任何 Google token：每次发送消息时才向 Play 服务静默获取。授权失效时需要回到这里重新登录。")
 
         when (val auth = state.auth) {
             is GoogleAuthState.SignedOut -> {
-                MetaLine("状态：未登录")
+                MetaLine("未登录")
                 auth.notice?.let { MetaLine(it) }
                 Button(
                     onClick = onLogin,
@@ -66,7 +65,7 @@ fun GoogleAuthSection(
             }
 
             GoogleAuthState.SignedIn -> {
-                MetaLine("状态：已登录（本机只保存一个「已登录」标记）")
+                MetaLine("已登录")
                 TextButton(
                     onClick = { signOutDialogVisible = true },
                     modifier = Modifier.heightIn(min = MinTouchTarget),

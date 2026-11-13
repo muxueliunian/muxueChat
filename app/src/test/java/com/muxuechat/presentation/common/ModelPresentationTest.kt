@@ -69,6 +69,34 @@ class ModelPresentationTest {
         assertFalse(configured.single().text.contains("回退"))
     }
 
+    /** 模型面板必须与上下文预算同口径：Vertex 已核实的模型显示内置窗口，同名模型挂在中转下仍是未知。 */
+    @Test fun vertexModelRowsUseBuiltInWindowLikeTheContextBudget() {
+        val models = listOf("google/gemini-4-argon", "google/gemini-4-carbon", "google/gemini-4-hydrogen")
+        val google = CustomProvider(
+            id = "g",
+            name = "Google Vertex",
+            baseUrl = "",
+            googleProjectId = "test-project-01",
+            models = models,
+            selectedModel = models.first(),
+            authKind = ProviderAuthKind.GOOGLE_OAUTH,
+        )
+        models.forEach { model ->
+            assertTrue(model, ModelNotes.customProviderNotes(google, model).single().text.contains("内置已知值"))
+        }
+        val unknown = ModelNotes.customProviderNotes(google, "google/text-embedding-005").single()
+        assertTrue(unknown.text.startsWith(ModelNotes.UNKNOWN_WINDOW_PREFIX))
+        // 未知窗口是常态，不在模型面板每行标红（面板只显示 CAUTION）。
+        assertEquals(ModelNoteTone.NEUTRAL, unknown.tone)
+        val overridden = google.copy(modelContextWindows = mapOf(models[1] to 200_000L))
+        assertTrue(ModelNotes.customProviderNotes(overridden, models[1]).single().text.contains("手动配置"))
+
+        val relay = CustomProvider(id = "k", name = "中转", baseUrl = "https://example.com/v1", models = models)
+        assertTrue(
+            ModelNotes.customProviderNotes(relay, models[2]).single().text.startsWith(ModelNotes.UNKNOWN_WINDOW_PREFIX),
+        )
+    }
+
     @Test fun sourceAndRefreshStateAreExplicit() {
         assertTrue(describeDirectorySource(DeepSeekModels.directory("fixture", emptyList())).contains("内置兜底"))
         assertTrue(describeDirectorySource(DeepSeekModels.directory("fixture", listOf("fixture"))).contains("服务器目录缓存"))

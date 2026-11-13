@@ -12,7 +12,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -100,94 +106,89 @@ internal fun BaseUrlValidation.message(): String = when (this) {
     is BaseUrlValidation.Secure -> "地址格式有效；连接是否可用需要通过刷新模型验证。"
 }
 
-/** 供应商列表。当前供应商必须一眼可见，因此选中项同时用边框、勾选图标和文字标注。 */
+/**
+ * 服务列表。点一行进入该服务自己的配置页，**不**切换聊天正在用的服务：
+ * 配置和使用是两件事（用户 2026-11-14 确认），聊天用哪个模型只在聊天页的模型面板里选。
+ * 正在使用的那一行用边框、对勾和「使用中 · 模型」三处同时标出。
+ */
 @Composable
 fun ProviderSection(
     settings: ChatSettings,
-    onChange: (SettingsMutation) -> Unit,
+    onOpenProvider: (String) -> Unit,
     onAddProvider: (name: String, baseUrl: String) -> Unit,
     onAddXaiProvider: () -> Unit,
     onAddGoogleProvider: () -> Unit,
-    onDeleteProvider: (String) -> Unit,
 ) {
     var addDialogVisible by remember { mutableStateOf(false) }
-    var deleteTarget by remember { mutableStateOf<CustomProvider?>(null) }
+    var addMenuExpanded by remember { mutableStateOf(false) }
+    val hasXaiProvider = settings.customProviders.any { it.usesXaiOAuth }
 
-    SettingsSection(
-        title = "当前服务",
-        description = "只支持两种协议：DeepSeek 官方协议，以及 OpenAI 兼容格式" +
-            "（POST /chat/completions、GET /models）。Anthropic、Gemini 等原生协议不支持，" +
-            "请改用它们的 OpenAI 兼容端点。",
+    Column(
+        modifier = Modifier.padding(horizontal = Spacing.Content, vertical = Spacing.Small),
     ) {
         ProviderRow(
             title = "DeepSeek",
             subtitle = settings.baseUrl,
-            trailingLabel = if (!settings.isCustomProvider) {
-                settings.model.ifBlank { "未选择模型" }
-            } else {
-                null
-            },
-            selected = !settings.isCustomProvider,
-            onClick = { onChange { it.copy(provider = ChatProviderId.DEEPSEEK) } },
+            activeModel = settings.model.ifBlank { "未选择模型" }.takeIf { !settings.isCustomProvider },
+            onClick = { onOpenProvider(ChatProviderId.DEEPSEEK.storageValue) },
         )
         settings.customProviders.forEach { provider ->
-            val selected = settings.isCustomProvider &&
-                settings.activeCustomProvider?.id == provider.id
+            val active = settings.isCustomProvider && settings.activeCustomProvider?.id == provider.id
             ProviderRow(
                 title = provider.displayName,
-                subtitle = if (provider.usesXaiOAuth) {
-                    "xAI 订阅登录 · ${provider.baseUrl}"
-                } else if (provider.usesGoogleOAuth) {
-                    "Google Vertex 登录 · ${provider.googleProjectId.ifBlank { "未填写项目 ID" }}"
-                } else {
-                    provider.baseUrl.ifBlank { "未填写 Base URL" }
+                subtitle = when {
+                    provider.usesXaiOAuth -> "xAI 订阅"
+                    provider.usesGoogleOAuth -> "Vertex · ${provider.googleProjectId.ifBlank { "未填写项目 ID" }}"
+                    else -> provider.baseUrl.ifBlank { "未填写 Base URL" }
                 },
-                trailingLabel = if (selected) {
-                    provider.selectedModel.ifBlank { "未选择模型" }
-                } else {
-                    null
-                },
-                selected = selected,
-                onClick = {
-                    onChange { current ->
-                        current.copy(
-                            provider = ChatProviderId.CUSTOM_OPENAI,
-                            activeCustomProviderId = provider.id,
-                        )
-                    }
-                },
-                onDelete = { deleteTarget = provider },
+                activeModel = provider.selectedModel.ifBlank { "未选择模型" }.takeIf { active },
+                onClick = { onOpenProvider(provider.id) },
             )
         }
-        Row(modifier = Modifier.padding(vertical = Spacing.Small)) {
+        Box(modifier = Modifier.padding(top = Spacing.Small)) {
             OutlinedButton(
-                onClick = { addDialogVisible = true },
+                onClick = { addMenuExpanded = true },
                 modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
             ) {
-                Text("添加 OpenAI 兼容供应商")
+                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("添加服务", modifier = Modifier.padding(start = Spacing.Small))
             }
-        }
-        val hasXaiProvider = settings.customProviders.any { it.usesXaiOAuth }
-        Column(modifier = Modifier.padding(bottom = Spacing.Small)) {
-            OutlinedButton(
-                onClick = onAddXaiProvider,
-                enabled = !hasXaiProvider,
-                modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
-            ) {
-                Text("添加 xAI 订阅供应商")
-            }
-            if (hasXaiProvider) {
-                // 禁用必须说明原因：所有 xAI 供应商共用同一个登录，多建一个没有意义。
-                MetaLine("已添加 xAI 订阅供应商；所有 xAI 请求共用同一个登录，只能添加一个。")
-            }
-        }
-        // Google 登录是全局的，但项目 ID 属于供应商：不同项目可以各建一个供应商。
-        Column(modifier = Modifier.padding(bottom = Spacing.Small)) {
-            OutlinedButton(
-                onClick = onAddGoogleProvider,
-                modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
-            ) {
-                Text("添加 Google Vertex 供应商")
+            DropdownMenu(expanded = addMenuExpanded, onDismissRequest = { addMenuExpanded = false }) {
+                DropdownMenuItem(
+                    text = { Text("OpenAI 兼容服务") },
+                    onClick = {
+                        addMenuExpanded = false
+                        addDialogVisible = true
+                    },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text("xAI 订阅")
+                            // 禁用必须说明原因：所有 xAI 请求共用同一个登录，多建一个没有意义。
+                            if (hasXaiProvider) {
+                                Text(
+                                    "已添加，只能有一个",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    enabled = !hasXaiProvider,
+                    onClick = {
+                        addMenuExpanded = false
+                        onAddXaiProvider()
+                    },
+                )
+                // Google 登录是全局的，但项目 ID 属于供应商：不同项目可以各建一个。
+                DropdownMenuItem(
+                    text = { Text("Google Vertex") },
+                    onClick = {
+                        addMenuExpanded = false
+                        onAddGoogleProvider()
+                    },
+                )
             }
         }
     }
@@ -198,17 +199,6 @@ fun ProviderSection(
             onConfirm = { name, baseUrl ->
                 addDialogVisible = false
                 onAddProvider(name, baseUrl)
-            },
-        )
-    }
-
-    deleteTarget?.let { provider ->
-        DeleteProviderDialog(
-            provider = provider,
-            onDismiss = { deleteTarget = null },
-            onConfirm = {
-                deleteTarget = null
-                onDeleteProvider(provider.id)
             },
         )
     }
@@ -227,10 +217,11 @@ internal fun DeleteProviderDialog(
             Text(
                 if (provider.usesXaiOAuth) {
                     "会同时删除：模型列表与逐模型上下文窗口。此操作无法撤销。\n\n" +
-                        "不会退出 xAI 登录；如需退出，请到「xAI 订阅登录」分组操作。已有的聊天记录不受影响。"
+                        "不会退出 xAI 登录；删除后可在设置主页的「xAI 订阅登录」分组退出。已有的聊天记录不受影响。"
                 } else if (provider.usesGoogleOAuth) {
                     "会同时删除：项目 ID、模型列表与逐模型上下文窗口。此操作无法撤销。\n\n" +
-                        "不会退出 Google 登录；如需退出，请到「Google Vertex 登录」分组操作。已有的聊天记录不受影响。"
+                        "不会退出 Google 登录；如需退出，可在其他 Google 供应商的配置页，" +
+                        "或（没有其他 Google 供应商时）设置主页的「Google Vertex 登录」分组操作。已有的聊天记录不受影响。"
                 } else {
                     "会同时删除：地址、模型列表、逐模型上下文窗口，" +
                         "以及保存在这台设备上的该供应商 API Key。此操作无法撤销。\n\n" +
@@ -247,21 +238,20 @@ internal fun DeleteProviderDialog(
     )
 }
 
+/** 服务列表的一行：点进配置页。只有正在使用的服务多一行「使用中 · 模型」。 */
 @Composable
 private fun ProviderRow(
     title: String,
     subtitle: String,
-    trailingLabel: String?,
-    selected: Boolean,
+    activeModel: String?,
     onClick: () -> Unit,
-    onDelete: (() -> Unit)? = null,
 ) {
+    val selected = activeModel != null
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            // 外层只留纵向间隔：横向再缩进的话，卡片就会比它所属分组的标题更靠里。
             .padding(vertical = Spacing.Tight)
             .clip(Corner.Control)
             .background(
@@ -273,14 +263,10 @@ private fun ProviderRow(
                 color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                 shape = Corner.Control,
             )
-            .clickable(onClick = onClick)
+            .clickable(onClickLabel = "打开配置", onClick = onClick)
             .semantics {
                 this.selected = selected
-                contentDescription = if (selected) {
-                    "$title，使用中，地址 $subtitle"
-                } else {
-                    "$title，地址 $subtitle"
-                }
+                contentDescription = if (selected) "$title，使用中，模型 $activeModel" else title
             }
             .padding(horizontal = Spacing.Medium, vertical = Spacing.Small),
     ) {
@@ -310,33 +296,20 @@ private fun ProviderRow(
                 )
             }
             Text(
-                text = subtitle,
+                text = activeModel?.let { "使用中 · $it" } ?: subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                overflow = TextOverflow.MiddleEllipsis,
                 modifier = Modifier.padding(top = 2.dp),
             )
-            if (trailingLabel != null) {
-                Text(
-                    text = "使用中 · $trailingLabel",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
         }
-        onDelete?.let { delete ->
-            IconButton(onClick = delete, modifier = Modifier.size(MinTouchTarget)) {
-                Icon(
-                    imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = "删除供应商 $title",
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -438,7 +411,6 @@ fun SecureKeySection(
                 singleLine = true,
                 placeholder = { Text(placeholder) },
                 label = { Text(title) },
-                supportingText = { Text("Key 不会自动保存，需要点击下方「保存 Key」。") },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
@@ -577,15 +549,9 @@ fun CustomProviderSection(
     val validation = validateBaseUrl(baseUrlField.value.text)
 
     SettingsSection(
-        title = "供应商设置",
-        description = if (provider.usesXaiOAuth) {
-            "xAI 订阅供应商的地址由 App 固定，不可编辑，也不适用明文 HTTP。"
-        } else if (provider.usesGoogleOAuth) {
-            "Google Vertex 的地址由项目 ID 推导，主机固定为 ${CustomProvider.GOOGLE_VERTEX_HOST}，区域固定 global，" +
-                "只走 https，不可编辑。"
-        } else {
-            "局域网自建服务请填写手机可访问的 IP 或域名，不要填 localhost 或 127.0.0.1。"
-        },
+        title = "连接",
+        // 固定地址的两类供应商下方已有「地址（固定）」一行，不再重复解释。
+        description = if (provider.usesOAuth) null else "局域网服务请填手机可访问的 IP，不要填 localhost。",
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
@@ -670,7 +636,7 @@ fun CustomProviderSection(
     } else {
         SecureKeySection(
             title = "${provider.displayName} 的 API Key",
-            description = "只填写该服务签发的 API Key，不要填写 OAuth Token 或 Cookie。",
+            description = "",
             placeholder = "输入 API Key",
             hasSavedKey = hasSavedKey,
             onSave = onSaveKey,
@@ -737,8 +703,7 @@ private fun ProviderToolCallingSection(
 ) {
     SettingsSection(
         title = "端点能力",
-        description = "这两项都是可选字段。不支持的旧反代收到未知字段可能直接 400，" +
-            "所以默认关闭，由你按自己服务的实际能力开启。",
+        description = "服务不支持时可能报 400，默认关闭。",
     ) {
         SettingsRow(
             title = "启用标准工具调用",
@@ -785,8 +750,7 @@ private fun GoogleToolCallingSection(
 ) {
     SettingsSection(
         title = "端点能力",
-        description = "开启后非 RP 聊天可让模型生成设定草稿，确认后才会保存；RP 请求从不发送工具。" +
-            "若出现 400 之类的失败，关闭此项即可恢复普通聊天。",
+        description = "出现 400 等失败时关闭即可恢复。",
     ) {
         SettingsRow(
             title = "启用工具调用",
@@ -819,8 +783,7 @@ private fun XaiToolCallingSection(
 ) {
     SettingsSection(
         title = "端点能力",
-        description = "xAI 链路的工具调用经 Responses 协议转换，仍在验证中；" +
-            "开启后若出现请求失败，关闭此项即可恢复普通聊天。",
+        description = "仍在验证中，请求失败时关闭即可恢复。",
     ) {
         SettingsRow(
             title = "启用工具调用",
@@ -857,35 +820,32 @@ private fun ProviderModelsSection(
 ) {
     var manualModel by remember { mutableStateOf("") }
     var query by rememberSaveable(provider.id) { mutableStateOf("") }
-    val pinned = (listOf(provider.selectedModel) + provider.modelContextWindows.keys)
+    val pinned = (listOf(provider.selectedModel) + provider.enabledModels + provider.modelContextWindows.keys)
         .map { it.trim() }
         .filter { it.isNotEmpty() }
         .distinct()
         .take(MAX_PINNED_MODELS)
+    val listed = provider.settingsModelIds()
     val window = ModelListWindow.of(
-        all = provider.models,
-        pinnedIds = pinned.filter { it in provider.models || it == provider.selectedModel },
+        all = listed,
+        pinnedIds = pinned.filter { it in listed || it == provider.selectedModel },
         query = query,
+        maxRenderedOthers = MAX_RENDERED_PROVIDER_MODELS,
     )
 
     SettingsSection(
-        title = "可用模型",
-        description = if (provider.usesXaiOAuth) {
-            "模型列表来自 xAI 订阅服务，需先登录。窗口覆盖统一在「上下文管理」中配置。"
-        } else if (provider.usesGoogleOAuth) {
-            "模型列表来自 Vertex Model Garden，需先登录，其中也有 TTS、embedding 等不能聊天的模型。" +
-                "已核实的模型会自动套用官方上下文窗口。"
-        } else {
-            "服务不支持 /models 时可手动添加。窗口覆盖统一在「上下文管理」中配置。"
-        },
+        title = "模型",
+        // AGENT.md §9：Vertex 必须说明列表里有不能聊天的模型。
+        description = if (provider.usesGoogleOAuth) "列表里也有 TTS、embedding 等不能聊天的模型。" else null,
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
             modifier = Modifier.padding(vertical = Spacing.Small),
         ) {
             MetaLine(
-                text = "共 ${provider.models.size} 个已知模型 · " +
-                    describeLastRefreshed(provider.modelsUpdatedAtMillis),
+                text = "共 ${provider.models.size} 个 · " +
+                    (if (provider.enabledModels.isEmpty()) "未勾选常用，聊天面板列出全部" else "聊天面板只列 ${provider.enabledModels.size} 个常用") +
+                    " · " + describeLastRefreshed(provider.modelsUpdatedAtMillis),
             )
             if (provider.models.size > VISIBLE_WITHOUT_SEARCH) {
                 ModelSearchField(
@@ -911,25 +871,16 @@ private fun ProviderModelsSection(
                         ProviderModelRow(
                             model = model,
                             isSelected = model == provider.selectedModel,
-                            configuredWindow = provider.modelContextWindows[model],
+                            isEnabled = model in provider.enabledModels,
+                            onToggleEnabled = { onUpdate { it.copy(enabledModels = it.toggleEnabled(model)) } },
                             onRemove = {
                                 onUpdate {
                                     it.copy(
                                         models = it.models - model,
+                                        enabledModels = it.enabledModels - model,
                                         // 这是唯一会删除窗口配置的路径：用户明确不要这个模型了。
                                         // `/models` 刷新不走这里。
                                         modelContextWindows = it.modelContextWindows - model,
-                                    )
-                                }
-                            },
-                            onCommitWindow = { windowTokens ->
-                                onUpdate {
-                                    it.copy(
-                                        modelContextWindows = if (windowTokens == null) {
-                                            it.modelContextWindows - model
-                                        } else {
-                                            it.modelContextWindows + (model to windowTokens)
-                                        },
                                     )
                                 }
                             },
@@ -957,7 +908,13 @@ private fun ProviderModelsSection(
                     onClick = {
                         val model = manualModel.trim()
                         if (model.isNotEmpty()) {
-                            onUpdate { it.copy(models = it.models + model) }
+                            // 已经在筛选常用模型时，手动加进来的模型显然是要用的，一并勾上。
+                            onUpdate {
+                                it.copy(
+                                    models = it.models + model,
+                                    enabledModels = if (it.enabledModels.isEmpty()) it.enabledModels else it.enabledModels + model,
+                                )
+                            }
                             manualModel = ""
                         }
                     },
@@ -980,16 +937,22 @@ private fun ProviderModelsSection(
 
 private const val MAX_PROJECT_ID_LENGTH = 30
 
+/** 一行模型：左边勾选「常用」（聊天面板只列常用），右边移除。 */
 @Composable
 private fun ProviderModelRow(
     model: String,
     isSelected: Boolean,
-    configuredWindow: Long?,
+    isEnabled: Boolean,
+    onToggleEnabled: () -> Unit,
     onRemove: () -> Unit,
-    onCommitWindow: (Long?) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = isEnabled,
+                onCheckedChange = { onToggleEnabled() },
+                modifier = Modifier.semantics { contentDescription = "$model 设为常用" },
+            )
             Text(
                 text = model,
                 style = MaterialTheme.typography.bodyMedium,
@@ -1050,6 +1013,9 @@ internal fun RefreshModelsButton(
 }
 
 internal const val MAX_PINNED_MODELS = 20
+
+/** 设置页逐个勾选常用模型时一次列出的上限；Model Garden 约 35 项，全部可见，两千项的目录仍有界。 */
+private const val MAX_RENDERED_PROVIDER_MODELS = 60
 internal const val VISIBLE_WITHOUT_SEARCH = ModelListWindow.MAX_RENDERED_OTHERS
 
 @Suppress("unused")
@@ -1092,7 +1058,7 @@ fun RpAuxiliaryModelSection(
 
     SettingsSection(
         title = "RP 辅助请求",
-        description = "只影响 RP 的剧情推进建议、元数据补写与状态兜底，正文始终用你选定的主模型。",
+        description = "用于剧情建议、元数据补写与状态兜底；正文仍用主模型。",
     ) {
         RpAuxiliaryProviderChoices(settings = settings, onChange = onChange)
         if (settings.rpAuxiliaryDivertsToDeepSeek) {
