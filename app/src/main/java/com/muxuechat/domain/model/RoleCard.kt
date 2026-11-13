@@ -11,8 +11,7 @@ data class RoleCard(
     /**
      * 文本词条与数值词条的统一存储（RP-1 起是唯一读源）。
      *
-     * 旧的 `metricDefinitions` 现在是它的只读视图：prompt 组装、编辑器与工具
-     * 仍按旧形状工作，等 RP-2 / RP-3 再逐步换成直接用词条。
+     * 旧的 `metricDefinitions` 是从其中数值词条派生出的只读视图。
      */
     val entries: List<RpEntry> = emptyList(),
     val createdAtMillis: Long,

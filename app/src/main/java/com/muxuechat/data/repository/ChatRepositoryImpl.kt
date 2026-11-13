@@ -571,6 +571,8 @@ class ChatRepositoryImpl(
             expectedMessage = lastAssistant,
             expectedMetadata = chatDao.getMessageRpMetadataForMessage(lastAssistant.id),
             turn = turn,
+            // 重试只重做剧情建议与内心独白，不改状态：hasLocalPanel = true 让元数据请求不再要 state，
+            // 补写也不会合并模型返回的 state、不发兜底请求（状态只由正文那一轮决定）。
             hasLocalPanel = true,
             expectedRpState = turn.definitions.isNotEmpty(),
             requestSnapshot = requestSnapshot,
@@ -2581,6 +2583,10 @@ class ChatRepositoryImpl(
         val contentExtraction = rpStateBlockParser.extract(message.content)
         val reasoningExtraction = message.reasoningContent?.let { rpStateBlockParser.extract(it) }
         val rpEnabled = turn.rpSettings?.isRpEnabled == true
+        // 状态链路生效：RP 开启且绑了角色卡或主角（与 captureRpTurnSnapshot 的 stateActive 一致）。
+        // 没有数值定义时面板只承载关系与场景，正文状态块照样要合并，否则这两项永远不更新。
+        val stateActive = rpEnabled && (turn.roleCard != null || turn.protagonistProfile != null)
+        // 「本轮应当有数值」只在有定义时才有意义：未更新提示、兜底请求、textOnlyPanel 都只看它。
         val expectedRpState = rpEnabled && turn.definitions.isNotEmpty()
 
         // 只做本地解析。剧情建议、内心独白、兜底状态都需要额外的网络往返，
@@ -2589,7 +2595,7 @@ class ChatRepositoryImpl(
         val now = maxOf(message.updatedAtMillis, clock())
         // 整块都对不上定义的状态块不算「有本地状态」：否则会跳过兜底请求，这一轮的状态就白丢了。
         // 但它带来的关系与场景照样落面板（建议 5），数值保持当前值，等兜底请求再更新。
-        val contentMerge = draft?.takeIf { expectedRpState }?.let {
+        val contentMerge = draft?.takeIf { stateActive }?.let {
             mergeRpState(conversationId, turn, it, now, source = "content")
         }
         val metricsUpdated = contentMerge?.panel != null
@@ -2680,8 +2686,10 @@ class ChatRepositoryImpl(
             }
         }
         val conversationId = input.expectedMessage.conversationId
+        // 本地状态已生效（正文状态块或重试建议）时，这次补写不碰面板：即使模型仍返回了 state 也丢弃，
+        // 避免辅助模型在只看到回复尾部的情况下把正文已定的数值再改一遍。
         // 元数据里的状态整块对不上时，同样当作没给状态，继续走兜底请求。
-        val metadataMerge = metadata?.statusPanel?.let {
+        val metadataMerge = metadata?.statusPanel?.takeIf { !input.hasLocalPanel }?.let {
             mergeRpState(conversationId, input.turn, it, clock(), source = "metadata")
         }
         val metadataPanel = metadataMerge?.panel
@@ -2873,6 +2881,8 @@ class ChatRepositoryImpl(
                 currentPanel = input.turn.currentPanel,
                 lastUser = input.turn.lastUser,
                 assistantContent = assistantContent,
+                // 正文状态已生效时不再向辅助模型要 state，只给只读参考。
+                includeState = !input.hasLocalPanel,
             ),
         )
 
@@ -2881,43 +2891,14 @@ class ChatRepositoryImpl(
             // 目标可能改道到 DeepSeek（缺 Key 时在这里失败，走下面统一的失败路径）。
             val target = rpAuxiliaryTarget(input)
             val requestSnapshot = target.snapshot
-            val settings = requestSnapshot.settings
             routeProvider = requestSnapshot.provider
-            val content = when (requestSnapshot.provider) {
-                ChatProviderId.DEEPSEEK -> {
-                    val request = DeepSeekRequestFactory.build(
-                        settings = settings,
-                        messages = promptMessages.map { message ->
-                            DeepSeekMessageDto(role = message.role, content = message.content)
-                        },
-                        purpose = DeepSeekRequestFactory.Purpose.RP_METADATA,
-                        modelOverride = target.model,
-                    )
-                    apiClient.completeChat(
-                        requestSnapshot.requireApiKey(),
-                        requestSnapshot.baseUrl,
-                        request,
-                    ).choices.firstOrNull()?.message?.content.orEmpty()
-                }
-
-                ChatProviderId.CUSTOM_OPENAI -> {
-                    val request = OpenAiCompatibleRequestFactory.build(
-                        settings = settings,
-                        model = target.model,
-                        messages = promptMessages.map { message ->
-                            OpenAiCompatibleMessageDto(role = message.role, content = message.content)
-                        },
-                        purpose = OpenAiCompatibleRequestFactory.Purpose.RP_METADATA,
-                    )
-                    chatTransport.completeChat(
-                        requestSnapshot.credential,
-                        requestSnapshot.baseUrl,
-                        request,
-                        conversationHeaderName = settings.activeCustomProvider?.conversationHeaderName.orEmpty(),
-                        conversationId = conversationId,
-                    ).requireCompleteText()
-                }
-            }
+            val content = completeRpAuxiliaryText(
+                target = target,
+                messages = promptMessages,
+                deepSeekPurpose = DeepSeekRequestFactory.Purpose.RP_METADATA,
+                openAiPurpose = OpenAiCompatibleRequestFactory.Purpose.RP_METADATA,
+                conversationId = conversationId,
+            )
             rpMessageMetadataParser.parse(content).also { parsed ->
                 Log.i(
                     TAG,
@@ -2942,7 +2923,7 @@ class ChatRepositoryImpl(
         val definitions = input.turn.definitions
         if (definitions.isEmpty()) return null
 
-        val promptMessages = buildRpStatusUpdateMessages(
+        val promptMessages = promptComposer.composeRpStateUpdate(
             definitions = definitions,
             currentPanel = input.turn.currentPanel,
             lastUser = input.turn.lastUser,
@@ -2951,43 +2932,13 @@ class ChatRepositoryImpl(
 
         return runCatching {
             val target = rpAuxiliaryTarget(input)
-            val requestSnapshot = target.snapshot
-            val settings = requestSnapshot.settings
-            val content = when (requestSnapshot.provider) {
-                ChatProviderId.DEEPSEEK -> {
-                    val request = DeepSeekRequestFactory.build(
-                        settings = settings,
-                        messages = promptMessages.map { message ->
-                            DeepSeekMessageDto(role = message.role, content = message.content)
-                        },
-                        purpose = DeepSeekRequestFactory.Purpose.RP_STATE_UPDATE,
-                        modelOverride = target.model,
-                    )
-                    apiClient.completeChat(
-                        requestSnapshot.requireApiKey(),
-                        requestSnapshot.baseUrl,
-                        request,
-                    ).choices.firstOrNull()?.message?.content.orEmpty()
-                }
-
-                ChatProviderId.CUSTOM_OPENAI -> {
-                    val request = OpenAiCompatibleRequestFactory.build(
-                        settings = settings,
-                        model = target.model,
-                        messages = promptMessages.map { message ->
-                            OpenAiCompatibleMessageDto(role = message.role, content = message.content)
-                        },
-                        purpose = OpenAiCompatibleRequestFactory.Purpose.RP_STATE_UPDATE,
-                    )
-                    chatTransport.completeChat(
-                        requestSnapshot.credential,
-                        requestSnapshot.baseUrl,
-                        request,
-                        conversationHeaderName = settings.activeCustomProvider?.conversationHeaderName.orEmpty(),
-                        conversationId = conversationId,
-                    ).requireCompleteText()
-                }
-            }
+            val content = completeRpAuxiliaryText(
+                target = target,
+                messages = promptMessages,
+                deepSeekPurpose = DeepSeekRequestFactory.Purpose.RP_STATE_UPDATE,
+                openAiPurpose = OpenAiCompatibleRequestFactory.Purpose.RP_STATE_UPDATE,
+                conversationId = conversationId,
+            )
             parseLooseRpStatusPanel(content)
         }.onFailure { error ->
             if (error is CancellationException) throw error
@@ -2995,63 +2946,55 @@ class ChatRepositoryImpl(
         }.getOrNull()
     }
 
-    private fun buildRpStatusUpdateMessages(
-        definitions: List<RpMetricDefinition>,
-        currentPanel: RpStatusPanel?,
-        lastUser: String,
-        assistantContent: String,
-    ): List<PromptMessage> {
-        val system = """
-            你是 muxueChat 的 RP 状态更新器，只负责根据最近一轮对话更新状态面板。
-            必须只输出一个 <muxue_state> JSON 状态块，不要输出正文、解释、Markdown、代码围栏或额外字符。
-            metrics 必须只包含用户定义过的状态条，不要新增、改名或遗漏。
-            ${RpStateBlockFormat.PREFIX_RULE}
-            value 必须是整数，并且必须在对应 min/max 范围内。
-            如果最近一轮没有足够理由改变某个数值，保持当前值。
-        """.trimIndent()
-
-        val user = buildString {
-            appendLine("状态条定义与当前值：")
-            definitions.forEach { definition ->
-                val current = RpStateBlockFormat.currentValueOf(definition, currentPanel)
-                appendLine(
-                    "- ${definition.name}: 当前 $current，范围 ${definition.minValue}-${definition.maxValue}，初始 ${definition.initialValue}",
+    /**
+     * 按辅助目标所属协议发一次非流式请求并取回完整文本：DeepSeek 与 OpenAI 兼容各走自己的请求工厂。
+     * RP 元数据与状态兜底共用；两者只在 Purpose 上不同。异常原样抛出，由调用方统一处理。
+     */
+    private suspend fun completeRpAuxiliaryText(
+        target: RpAuxiliaryTarget,
+        messages: List<PromptMessage>,
+        deepSeekPurpose: DeepSeekRequestFactory.Purpose,
+        openAiPurpose: OpenAiCompatibleRequestFactory.Purpose,
+        conversationId: String,
+    ): String {
+        val requestSnapshot = target.snapshot
+        val settings = requestSnapshot.settings
+        return when (requestSnapshot.provider) {
+            ChatProviderId.DEEPSEEK -> {
+                val request = DeepSeekRequestFactory.build(
+                    settings = settings,
+                    messages = messages.map { message ->
+                        DeepSeekMessageDto(role = message.role, content = message.content)
+                    },
+                    purpose = deepSeekPurpose,
+                    modelOverride = target.model,
                 )
-                if (definition.description.isNotBlank()) {
-                    appendLine("  含义：${definition.description}")
-                }
-                if (definition.progressRule.isNotBlank()) {
-                    appendLine("  变化规则：${definition.progressRule}")
-                }
+                apiClient.completeChat(
+                    requestSnapshot.requireApiKey(),
+                    requestSnapshot.baseUrl,
+                    request,
+                ).choices.firstOrNull()?.message?.content.orEmpty()
             }
-            appendLine()
-            appendLine("当前关系：${currentPanel?.relationship.orEmpty().ifBlank { "未记录" }}")
-            appendLine("当前场景：${currentPanel?.scene.orEmpty().ifBlank { "未记录" }}")
-            appendLine()
-            appendLine("最近用户发言：")
-            appendLine(lastUser.take(STATE_UPDATE_CONTEXT_LIMIT))
-            appendLine()
-            appendLine("最新角色回复：")
-            appendLine(assistantContent.takeTailForContext(STATE_UPDATE_CONTEXT_LIMIT))
-            appendLine()
-            appendLine("输出格式示例：")
-            appendLine(buildStateBlockExample(definitions, currentPanel))
+
+            ChatProviderId.CUSTOM_OPENAI -> {
+                val request = OpenAiCompatibleRequestFactory.build(
+                    settings = settings,
+                    model = target.model,
+                    messages = messages.map { message ->
+                        OpenAiCompatibleMessageDto(role = message.role, content = message.content)
+                    },
+                    purpose = openAiPurpose,
+                )
+                chatTransport.completeChat(
+                    requestSnapshot.credential,
+                    requestSnapshot.baseUrl,
+                    request,
+                    conversationHeaderName = settings.activeCustomProvider?.conversationHeaderName.orEmpty(),
+                    conversationId = conversationId,
+                ).requireCompleteText()
+            }
         }
-
-        return listOf(
-            PromptMessage(role = "system", content = system),
-            PromptMessage(role = "user", content = user),
-        )
     }
-
-    private fun buildStateBlockExample(
-        definitions: List<RpMetricDefinition>,
-        currentPanel: RpStatusPanel?,
-    ): String = RpStateBlockFormat.stateBlockExample(
-        definitions = definitions,
-        panel = currentPanel,
-        useCurrentValues = true,
-    )
 
     private fun parseLooseRpStatusPanel(content: String): RpStatusPanelDraft? {
         rpStateBlockParser.extract(content).panel?.let { return it }
@@ -3100,25 +3043,9 @@ class ChatRepositoryImpl(
         return result
     }
 
-    private suspend fun getActiveRoleCard(conversationId: String): RoleCard? {
-        val rpSettings = chatDao.getConversationRpSettings(conversationId)?.toDomain()
-            ?.takeIf { it.isRpEnabled }
-            ?: return null
-        return rpSettings.roleCardId?.let { chatDao.getRoleCard(it)?.toDomain() }
-    }
-
     private fun appendNullable(current: String?, delta: String?): String? {
         if (delta.isNullOrEmpty()) return current
         return current.orEmpty() + delta
-    }
-
-    /**
-     * 截取尾部而不是开头。状态变化、情绪转折和场景切换通常发生在一段剧情的后半段，
-     * 从开头截断会把最需要被状态更新器看到的信息丢掉。
-     */
-    private fun String.takeTailForContext(limit: Int): String {
-        if (length <= limit) return this
-        return "（前文已省略）\n" + takeLast(limit)
     }
 
     private fun ensureThreeOptions(options: List<String>): List<String> {
@@ -3230,11 +3157,6 @@ class ChatRepositoryImpl(
         const val MAX_TITLE_LENGTH = 80
         const val HISTORY_REPLACEMENT_PREFIX = "history-replacement:"
 
-        /**
-         * 传给状态更新器的正文上下文上限。取的是尾部而不是开头：
-         * 状态变化和情绪转折通常发生在一段剧情的后半段，从开头截断会把关键信息丢掉。
-         */
-        const val STATE_UPDATE_CONTEXT_LIMIT = 4000
         const val OPTION_COUNT = 3
         const val DOWNSTREAM_RP_INVALIDATED_NOTICE = "前序回复已被编辑，本条回复保留，但其 RP 派生信息已失效。"
 

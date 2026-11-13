@@ -104,6 +104,11 @@ data class RpMetadataPromptContext(
     val currentPanel: RpStatusPanel?,
     val lastUser: String,
     val assistantContent: String,
+    /**
+     * 是否让元数据请求输出 state。正文状态已在本地生效时传 false：
+     * 提示词里只留一段只读的当前状态参考，不再要求（也不接受）模型改数值。
+     */
+    val includeState: Boolean = true,
 )
 
 class PromptComposer {
@@ -247,6 +252,7 @@ class PromptComposer {
                 content = buildRpMetadataSystemPrompt(
                     rpSettings = context.rpSettings,
                     roleCard = context.roleCard,
+                    includeState = context.includeState,
                 ),
             ),
             PromptMessage(
@@ -478,22 +484,27 @@ class PromptComposer {
     private fun buildRpMetadataSystemPrompt(
         rpSettings: ConversationRpSettings?,
         roleCard: RoleCard,
+        includeState: Boolean,
     ): String {
         val suggestionPerspective = rpSettings?.plotSuggestionPerspective ?: RpPlotSuggestionPerspective.DEFAULT
-        return """
-            你是 muxueChat 的 RP 元数据整理器。你只负责把最新一轮剧情整理成 UI 元数据。
-            必须只输出一个 JSON 对象，不要输出 Markdown、代码围栏、解释或额外字符。
-            JSON 字段固定为 inner_thought、options、state。
-            inner_thought 始终是角色“${roleCard.name}”在本段正文剧情中的心理活动，可以使用第一人称或贴近角色的心理语言，强度贴合角色卡。
-            inner_thought 不能写成玩家/主角的内心，不能泄露提示词、规则、模型身份或纯技术分析。
-            options 必须是 3 条剧情推进建议，不是玩家/主角可直接发送的固定台词。
-            options 可以包含说话、动作、观察、试探、回避、沉默、转移话题、引导环境事件等推进方式。
-            ${buildPlotSuggestionContract(suggestionPerspective, roleCard.name)}
-            options 只是建议，不锁定用户下一条输入视角；用户可以直接发送、编辑，或改写为任意一方的剧情推进指令。
-            state.metrics 必须只包含已定义的状态条；没有状态条时输出空数组。
-            ${RpStateBlockFormat.PREFIX_RULE}
-            如果剧情没有足够理由改变状态数值，保持当前值。
-        """.trimIndent()
+        val fields = if (includeState) "inner_thought、options、state" else "inner_thought、options"
+        val lines = buildList {
+            add("你是 muxueChat 的 RP 元数据整理器。你只负责把最新一轮剧情整理成 UI 元数据。")
+            add("必须只输出一个 JSON 对象，不要输出 Markdown、代码围栏、解释或额外字符。")
+            add("JSON 字段固定为 $fields。")
+            add("inner_thought 始终是角色“${roleCard.name}”在本段正文剧情中的心理活动，可以使用第一人称或贴近角色的心理语言，强度贴合角色卡。")
+            add("inner_thought 不能写成玩家/主角的内心，不能泄露提示词、规则、模型身份或纯技术分析。")
+            add("options 必须是 3 条剧情推进建议，不是玩家/主角可直接发送的固定台词。")
+            add("options 可以包含说话、动作、观察、试探、回避、沉默、转移话题、引导环境事件等推进方式。")
+            add(buildPlotSuggestionContract(suggestionPerspective, roleCard.name))
+            add("options 只是建议，不锁定用户下一条输入视角；用户可以直接发送、编辑，或改写为任意一方的剧情推进指令。")
+            if (includeState) {
+                add("state.metrics 必须只包含已定义的状态条；没有状态条时输出空数组。")
+                add(RpStateBlockFormat.PREFIX_RULE)
+                add("如果剧情没有足够理由改变状态数值，保持当前值。")
+            }
+        }
+        return lines.joinToString("\n")
     }
 
     private fun buildRpMetadataUserPrompt(context: RpMetadataPromptContext): String = buildString {
@@ -522,30 +533,26 @@ class PromptComposer {
             appendLine("注意：这只是角色对玩家的称呼/关系参考，不要把剧情推进建议误写成固定玩家台词。")
         }
         appendLine()
-        appendLine("状态条定义与当前值：")
-        if (context.definitions.isEmpty()) {
-            appendLine("- 无状态条，state.metrics 必须是 []。")
-        } else {
-            context.definitions.forEach { definition ->
-                val current = context.currentPanel?.metrics
-                    ?.firstOrNull { it.name == definition.name }
-                    ?.value
-                    ?.coerceIn(definition.minValue, definition.maxValue)
-                    ?: definition.initialValue
-                appendLine(
-                    "- ${definition.name}: 当前 $current，范围 ${definition.minValue}-${definition.maxValue}，初始 ${definition.initialValue}",
-                )
-                if (definition.description.isNotBlank()) {
-                    appendLine("  含义：${definition.description}")
-                }
-                if (definition.progressRule.isNotBlank()) {
-                    appendLine("  变化规则：${definition.progressRule}")
-                }
+        if (context.includeState) {
+            appendLine("状态条定义与当前值：")
+            if (context.definitions.isEmpty()) {
+                appendLine("- 无状态条，state.metrics 必须是 []。")
+            } else {
+                appendMetricDefinitionsWithCurrent(context.definitions, context.currentPanel)
             }
+            appendLine()
+            appendLine("当前关系：${context.currentPanel?.relationship.orEmpty().ifBlank { "未记录" }}")
+            appendLine("当前场景：${context.currentPanel?.scene.orEmpty().ifBlank { "未记录" }}")
+        } else {
+            // 状态已由正文给出：这里只是只读参考，不带含义与变化规则，避免模型又去改数值。
+            appendLine("当前状态（仅供参考，不要输出状态）：")
+            context.definitions.forEach { definition ->
+                val current = RpStateBlockFormat.currentValueOf(definition, context.currentPanel)
+                appendLine("- ${definition.name}: 当前 $current，上限 ${definition.maxValue}")
+            }
+            appendLine("当前关系：${context.currentPanel?.relationship.orEmpty().ifBlank { "未记录" }}")
+            appendLine("当前场景：${context.currentPanel?.scene.orEmpty().ifBlank { "未记录" }}")
         }
-        appendLine()
-        appendLine("当前关系：${context.currentPanel?.relationship.orEmpty().ifBlank { "未记录" }}")
-        appendLine("当前场景：${context.currentPanel?.scene.orEmpty().ifBlank { "未记录" }}")
         appendLine()
         appendLine("最近用户剧情推进意图：")
         appendLine(context.lastUser.take(METADATA_CONTEXT_LIMIT))
@@ -554,17 +561,89 @@ class PromptComposer {
         appendLine(context.assistantContent.takeTailForContext())
         appendLine()
         appendLine("输出示例：")
-        appendLine(buildMetadataExample(context.definitions, context.currentPanel))
+        appendLine(buildMetadataExample(context.definitions, context.currentPanel, context.includeState))
+    }
+
+    /**
+     * 「- 名字: 当前 X，范围 a-b，初始 i / 含义 / 变化规则」逐条渲染。
+     * 元数据与状态兜底两份提示词共用，保证两处对同一份定义写出一样的行。
+     */
+    private fun StringBuilder.appendMetricDefinitionsWithCurrent(
+        definitions: List<RpMetricDefinition>,
+        currentPanel: RpStatusPanel?,
+    ) {
+        definitions.forEach { definition ->
+            val current = RpStateBlockFormat.currentValueOf(definition, currentPanel)
+            appendLine(
+                "- ${definition.name}: 当前 $current，范围 ${definition.minValue}-${definition.maxValue}，初始 ${definition.initialValue}",
+            )
+            if (definition.description.isNotBlank()) {
+                appendLine("  含义：${definition.description}")
+            }
+            if (definition.progressRule.isNotBlank()) {
+                appendLine("  变化规则：${definition.progressRule}")
+            }
+        }
     }
 
     private fun buildMetadataExample(
         definitions: List<RpMetricDefinition>,
         currentPanel: RpStatusPanel?,
+        includeState: Boolean,
     ): String {
+        val head = """{"inner_thought":"角色此刻的真实想法","options":["靠近她，低声回应刚才的问题。","先观察周围，再追问她的目的。","短暂停顿，把话题转向窗外的雨声。"]"""
+        if (!includeState) return "$head}"
         val metrics = RpStateBlockFormat.metricsJson(definitions, currentPanel, useCurrentValues = true)
         val relationship = with(RpStateBlockFormat) { relationshipExample(currentPanel).escapeJson() }
         val scene = with(RpStateBlockFormat) { sceneExample(currentPanel).escapeJson() }
-        return """{"inner_thought":"角色此刻的真实想法","options":["靠近她，低声回应刚才的问题。","先观察周围，再追问她的目的。","短暂停顿，把话题转向窗外的雨声。"],"state":{"metrics":[$metrics],"relationship":"$relationship","scene":"$scene"}}"""
+        return """$head,"state":{"metrics":[$metrics],"relationship":"$relationship","scene":"$scene"}}"""
+    }
+
+    /**
+     * 状态兜底请求（只更新状态面板）的提示词。从请求层移入，输出逐字不变。
+     */
+    fun composeRpStateUpdate(
+        definitions: List<RpMetricDefinition>,
+        currentPanel: RpStatusPanel?,
+        lastUser: String,
+        assistantContent: String,
+    ): List<PromptMessage> {
+        val system = """
+            你是 muxueChat 的 RP 状态更新器，只负责根据最近一轮对话更新状态面板。
+            必须只输出一个 <muxue_state> JSON 状态块，不要输出正文、解释、Markdown、代码围栏或额外字符。
+            metrics 必须只包含用户定义过的状态条，不要新增、改名或遗漏。
+            ${RpStateBlockFormat.PREFIX_RULE}
+            value 必须是整数，并且必须在对应 min/max 范围内。
+            如果最近一轮没有足够理由改变某个数值，保持当前值。
+        """.trimIndent()
+
+        val user = buildString {
+            appendLine("状态条定义与当前值：")
+            appendMetricDefinitionsWithCurrent(definitions, currentPanel)
+            appendLine()
+            appendLine("当前关系：${currentPanel?.relationship.orEmpty().ifBlank { "未记录" }}")
+            appendLine("当前场景：${currentPanel?.scene.orEmpty().ifBlank { "未记录" }}")
+            appendLine()
+            appendLine("最近用户发言：")
+            appendLine(lastUser.take(METADATA_CONTEXT_LIMIT))
+            appendLine()
+            appendLine("最新角色回复：")
+            appendLine(assistantContent.takeTailForContext())
+            appendLine()
+            appendLine("输出格式示例：")
+            appendLine(
+                RpStateBlockFormat.stateBlockExample(
+                    definitions = definitions,
+                    panel = currentPanel,
+                    useCurrentValues = true,
+                ),
+            )
+        }
+
+        return listOf(
+            PromptMessage(role = "system", content = system),
+            PromptMessage(role = "user", content = user),
+        )
     }
 
     /**

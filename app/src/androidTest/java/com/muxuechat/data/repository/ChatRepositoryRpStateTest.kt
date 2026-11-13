@@ -89,18 +89,24 @@ class ChatRepositoryRpStateTest {
         database.close()
     }
 
-    /** 正文带状态块、补写元数据也带状态：补写结果必须叠加在正文结果之上写进面板。 */
+    /**
+     * 正文状态已生效时，元数据补写不再改面板：正文给 6 / 吧台，即使元数据仍返回 state 8 / 雨巷，
+     * 面板也停在 6 / 吧台；剧情建议与内心独白照常保存。（取代了原先「补写叠加在正文之上」的预期。）
+     */
     @Test
-    fun enrichmentAfterAppliedCompletion_updatesPanel() = runBlocking {
+    fun enrichmentAfterAppliedCompletion_keepsContentPanelAndSavesMetadata() = runBlocking {
         seedRpConversation(withMetrics = true)
         dao.upsertRpStatusPanel(panel(metrics = listOf(RpMetric("角色::信任", 4, 0, 10)), relationship = "熟识"))
-        val calls = AtomicInteger()
+        val bodies = mutableListOf<String>()
         val repository = repository(
             Interceptor { chain ->
-                val body = if (calls.getAndIncrement() == 0) {
-                    """正文<muxue_state>{"metrics":[{"name":"角色::信任","value":6}],"relationship":"熟识","scene":"吧台"}</muxue_state>"""
-                } else {
-                    """{"inner_thought":"想法","options":["甲","乙","丙"],"state":{"metrics":[{"name":"角色::信任","value":8}],"relationship":"","scene":"雨巷"}}"""
+                val body = synchronized(bodies) {
+                    bodies += Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+                    if (bodies.size == 1) {
+                        """正文<muxue_state>{"metrics":[{"name":"角色::信任","value":6}],"relationship":"熟识","scene":"吧台"}</muxue_state>"""
+                    } else {
+                        """{"inner_thought":"想法","options":["甲","乙","丙"],"state":{"metrics":[{"name":"角色::信任","value":8}],"relationship":"","scene":"雨巷"}}"""
+                    }
                 }
                 respond(chain, body)
             },
@@ -109,10 +115,85 @@ class ChatRepositoryRpStateTest {
         repository.sendMessage(CONVERSATION_ID, "新一句").toList()
         awaitEnrichment()
 
+        // 元数据请求不再要 state，只带只读的当前状态参考。
+        assertEquals(2, bodies.size)
+        assertTrue(bodies[1].contains("JSON 字段固定为 inner_thought、options。"))
+        assertTrue(bodies[1].contains("仅供参考，不要输出状态"))
+        val panel = dao.getRpStatusPanel(CONVERSATION_ID)!!.toDomain()
+        assertEquals(listOf(RpMetric("角色::信任", 6, 0, 10)), panel.metrics)
+        assertEquals("吧台", panel.scene)
+        assertEquals("熟识", panel.relationship)
+        val saved = dao.getMessageRpMetadata(CONVERSATION_ID).single { it.innerThought == "想法" }
+        assertEquals(listOf("甲", "乙", "丙"), saved.toDomain().options)
+        // 这条回复自己的状态快照沿用正文结果，不是元数据里的 8 / 雨巷。
+        assertEquals(listOf(RpMetric("角色::信任", 6, 0, 10)), saved.toDomain().statusPanelSnapshot?.metrics)
+        assertEquals("吧台", saved.toDomain().statusPanelSnapshot?.scene)
+    }
+
+    /** 正文没带状态块时旧路径不变：元数据的 state 仍会写进面板。 */
+    @Test
+    fun contentWithoutState_metadataStateUpdatesPanel() = runBlocking {
+        seedRpConversation(withMetrics = true)
+        dao.upsertRpStatusPanel(panel(metrics = listOf(RpMetric("角色::信任", 4, 0, 10)), relationship = "熟识"))
+        val bodies = mutableListOf<String>()
+        val repository = repository(
+            Interceptor { chain ->
+                val body = synchronized(bodies) {
+                    bodies += Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+                    if (bodies.size == 1) {
+                        "正文没有状态块"
+                    } else {
+                        """{"inner_thought":"想法","options":["甲","乙","丙"],"state":{"metrics":[{"name":"角色::信任","value":8}],"relationship":"","scene":"雨巷"}}"""
+                    }
+                }
+                respond(chain, body)
+            },
+        )
+
+        repository.sendMessage(CONVERSATION_ID, "新一句").toList()
+        awaitEnrichment()
+
+        // 仍向元数据请求要 state，且不需要兜底请求。
+        assertEquals(2, bodies.size)
+        assertTrue(bodies[1].contains("JSON 字段固定为 inner_thought、options、state。"))
         val panel = dao.getRpStatusPanel(CONVERSATION_ID)!!.toDomain()
         assertEquals(listOf(RpMetric("角色::信任", 8, 0, 10)), panel.metrics)
         assertEquals("雨巷", panel.scene)
         assertEquals("熟识", panel.relationship)
+    }
+
+    /**
+     * 角色卡没有状态条：正文状态块里的关系与场景写进面板；元数据请求不再要 state，
+     * 即使模型仍返回了 state（陌生 / 别处）也不覆盖。
+     */
+    @Test
+    fun cardWithoutMetrics_contentStateWritesRelationshipAndScene() = runBlocking {
+        seedRpConversation(withMetrics = false)
+        dao.upsertRpStatusPanel(panel(metrics = emptyList(), relationship = "初识", scene = "门口"))
+        val bodies = mutableListOf<String>()
+        val repository = repository(
+            Interceptor { chain ->
+                val body = synchronized(bodies) {
+                    bodies += Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+                    if (bodies.size == 1) {
+                        """正文<muxue_state>{"metrics":[],"relationship":"亲近","scene":"雨巷"}</muxue_state>"""
+                    } else {
+                        """{"inner_thought":"想法","options":["甲","乙","丙"],"state":{"metrics":[],"relationship":"陌生","scene":"别处"}}"""
+                    }
+                }
+                respond(chain, body)
+            },
+        )
+
+        repository.sendMessage(CONVERSATION_ID, "新一句").toList()
+        awaitEnrichment()
+
+        assertEquals(2, bodies.size)
+        assertTrue(bodies[1].contains("JSON 字段固定为 inner_thought、options。"))
+        val panel = dao.getRpStatusPanel(CONVERSATION_ID)!!.toDomain()
+        assertEquals("亲近", panel.relationship)
+        assertEquals("雨巷", panel.scene)
+        assertNull(latestAssistant().errorMessage)
     }
 
     /**
@@ -414,9 +495,42 @@ class ChatRepositoryRpStateTest {
         assertNull(latestAssistant().errorMessage)
     }
 
-    private suspend fun seedProtagonistOnlyConversation() {
+    /**
+     * 只绑了没有数值的主角：没有角色卡就不发元数据请求，也没有数值定义就不发兜底请求；
+     * 正文状态块里的关系与场景照样写进面板，整轮只有一次请求。
+     */
+    @Test
+    fun protagonistOnlyWithoutMetrics_contentStateWritesRelationshipAndScene() = runBlocking {
+        seedProtagonistOnlyConversation(withMetrics = false)
+        dao.upsertRpStatusPanel(panel(metrics = emptyList(), relationship = "初识", scene = "山脚"))
+        val bodies = mutableListOf<String>()
+        val repository = repository(
+            Interceptor { chain ->
+                synchronized(bodies) { bodies += Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8() }
+                respond(
+                    chain,
+                    """正文<muxue_state>{"metrics":[],"relationship":"同行","scene":"山路"}</muxue_state>""",
+                )
+            },
+        )
+
+        repository.sendMessage(CONVERSATION_ID, "继续赶路").toList()
+        delay(300)
+
+        assertEquals(1, bodies.size)
+        val panel = dao.getRpStatusPanel(CONVERSATION_ID)!!.toDomain()
+        assertEquals("同行", panel.relationship)
+        assertEquals("山路", panel.scene)
+        assertNull(latestAssistant().errorMessage)
+    }
+
+    private suspend fun seedProtagonistOnlyConversation(withMetrics: Boolean = true) {
         dao.upsertConversation(ConversationEntity(CONVERSATION_ID, "会话", 1, 1))
-        val entries = listOf(RpEntry.Numeric("stamina", "体力", 0, 100, 80))
+        val entries = if (withMetrics) {
+            listOf(RpEntry.Numeric("stamina", "体力", 0, 100, 80))
+        } else {
+            emptyList()
+        }
         dao.insertProtagonistProfile(
             ProtagonistProfileEntity(
                 id = PROTAGONIST_ID,
