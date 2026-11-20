@@ -91,7 +91,7 @@ App 只承认两类协议，且这两类是**协议边界**而不是服务清单
 - 流式输出可正常显示。
 - 支持 `deepseek-flash`（默认，V4.1-Flash）与 `deepseek-v4-pro`。旧名 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp`
   由 `DeepSeekModelIdMigration`（DataStore 迁移，只执行一次）改写为 `deepseek-flash`；自定义供应商的模型 ID 不参与迁移。
-- 用户消息支持图片输入（2026-11-01 代码完成，待真机验收；设计见 `docs/MULTIMODAL_PLAN.md`）：全部聊天链路
+- 用户消息支持图片输入（2026-11-01 代码完成，2026-11-21 用户真机验收通过；设计见 `docs/MULTIMODAL_PLAN.md`）：全部聊天链路
   （DeepSeek、自定义 OpenAI 兼容、Google Vertex、xAI 订阅）、普通聊天与 RP 正文都可发图，规则见下文「图片输入」。
 - 支持基础生成参数：
   - Base URL

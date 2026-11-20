@@ -17,7 +17,7 @@
 
 ### 2026-10-02：OAuth、RP 收尾与标准供应商兼容
 
-本轮以当前工作区为基线保留原有未提交修改，未提交 Git。用户确认 RP 沿用既定规划；暂停期间改写历史须回滚状态。界面唯一目标机型为 realme Neo7。Command Code GOAT / OpenCode Go、Go Plus 只覆盖其 Chat Completions 模型，用户尚未订阅并明确接受代码及模拟验收，不以真实连通性作为本轮完成条件。
+本轮以当前工作区为基线保留原有修改，当时未提交 Git（注：该批改动已于 2026-10-14 随 `45634dc`～`bbc8f31` 全部提交）。用户确认 RP 沿用既定规划；暂停期间改写历史须回滚状态。界面唯一目标机型为 realme Neo7。Command Code GOAT / OpenCode Go、Go Plus 只覆盖其 Chat Completions 模型，用户尚未订阅并明确接受代码及模拟验收，不以真实连通性作为本轮完成条件。
 
 | 要求 | 实现及验证证据 |
 | --- | --- |
@@ -436,8 +436,8 @@
 - app/src/main/java/com/muxuechat/data/local/ChatDao.kt 的 `editAssistantAndInvalidateDerivedData`、`clearConversationAndDerivedData`
 - app/src/main/java/com/muxuechat/domain/context/ContextWindowPlanner.kt:82-100（该文件已于 2026-09 删除，对应逻辑现位于 `ChatContextPlanner.kt`）
 
-当前状态（2026-10-09 核对）：下列「确认问题」为发现时的旧逻辑，已修复并提交（HEAD 中有上述 DAO 事务及
-`RpDerivedDataIntegrityTest` 的编辑 / 清空失效用例）。保持 `[~]` 是因为设备验收未做；工作区另有未提交的 RP-3d/3e 相关修正。
+当前状态（2026-11-21 核对）：下列「确认问题」为发现时的旧逻辑，已修复并提交（含上述 DAO 事务、
+`RpDerivedDataIntegrityTest` 的编辑 / 清空失效用例及 2026-10-14 提交的 RP-3d/3e 修正 `7384e82`）。保持 `[~]` 是因为设备端 instrumentation 验收未执行。
 
 确认问题（发现时）：
 

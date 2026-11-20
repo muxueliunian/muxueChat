@@ -1,6 +1,6 @@
 # muxueChat Google Vertex AI 接入计划
 
-状态：代码完成，JVM 测试 573 项全绿、构建成功；**真机验收未执行**（需要你先完成第 3 节的 GCP 控制台配置）。
+状态：代码完成（含 G11–G13 模型列表与已核实上限），JVM 测试全绿、构建成功；**2026-11-21 用户已确认真机验收通过**（第 6 节所列未采集异常响应、长期授权过期周期等边界仍以注记为准）。
 建立日期：2026-10-14
 范围：用手机上的 Google 账号登录，通过 Vertex AI 的 OpenAI 兼容端点使用 `google/gemini-4-argon`
 线上格式依据：`docs/GOOGLE_VERTEX_WIRE_FORMAT.md`（2026-10-14 实测）
@@ -58,8 +58,8 @@
 | 规则（AGENT.md）与实测记录（`GOOGLE_VERTEX_WIRE_FORMAT.md`） | 完成 |
 | 认证模块、路由、透传、设置页 | 代码完成 |
 | JVM 测试 | 完成：`:app:testDebugUnitTest` 573 项 0 失败（新增 26 项：夹具 9、路由 6、认证仓库 11，另扩充冻结 / 归一化 / DataStore 用例）；`:app:assembleDebug`、`:app:compileDebugAndroidTestKotlin` 成功（2026-10-14） |
-| 真机验收 | **未执行**（阻塞于第 3 节） |
-| 模型列表与已核实上限（G11–G13，2026-11-14） | 代码完成；`:app:testDebugUnitTest` 642 项 0 失败（新增 21 项）、`:app:assembleDebug` 成功；真机未验收，见第 5 节 H |
+| 真机验收 | **已通过**（2026-11-21 用户确认真机验收通过；第 6 节所列未采集异常体与长期过期周期仍待按需观察） |
+| 模型列表与已核实上限（G11–G13，2026-11-14） | 代码完成；`:app:testDebugUnitTest` 642 项 0 失败（新增 21 项）、`:app:assembleDebug` 成功；2026-11-21 用户确认真机验收通过 |
 
 ## 5. 真机验收清单
 
